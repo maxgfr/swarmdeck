@@ -20,16 +20,18 @@
     "test:unit": "node test/meta.mjs",
     "test:cli": "node test/cli.mjs",
     "smoke:archive": "node test/archive-smoke.mjs",
-    "test:all": "npm run test:unit && npm run test:cli && npm run test:server && npm test"
+    "test:all": "npm run test:unit && npm run test:cli && npm run test:server && npm test",
+    "vendor:secrets": "node scripts/vendor-secrets.mjs"
   },
   "devDependencies": {
     "bittorrent-tracker": "^11.0.0",
     "eslint": "^9.39.0",
     "fake-indexeddb": "^6.2.7",
     "globals": "^15.0.0",
-    "llm-connect": "2.7.0",
+    "llm-connect": "3.0.5",
     "playwright": "^1.63.0",
-    "webtorrent": "^2.8.5"
+    "webtorrent": "^2.8.5",
+    "esbuild": "0.28.2"
   },
   "overrides": {
     "uint8-util": "2.2.5"
