@@ -1741,11 +1741,11 @@ try {
       const r = indexedDB.open('swarmdeck-sealed');
       r.onsuccess = () => {
         const all = r.result.transaction('kv', 'readonly').objectStore('kv').getAll();
-        all.onsuccess = () => resolve(all.result.filter((v) => v && v.iv).map((v) => ({ v: v.v, clear: new TextDecoder('latin1').decode(v.ciphertext).includes('CLEAR-TURN-PASSWORD') })));
+        all.onsuccess = () => resolve(all.result.filter((v) => v instanceof Uint8Array && v.length > 4 && v[0] === 3 && v[1] === 0x50 && v[2] === 0x51 && v[3] === 0x42).map((v) => ({ v: v[0], clear: new TextDecoder('latin1').decode(v).includes('CLEAR-TURN-PASSWORD') })));
       };
       r.onerror = () => resolve(null);
     }));
-    assert.deepEqual(atRest, [{ v: 2, clear: false }], 'sealed in swarmdeck-sealed, the name bound to the record');
+    assert.deepEqual(atRest, [{ v: 3, clear: false }], 'sealed in swarmdeck-sealed, the name bound to the record');
     await turnCtx.close();
     log('a TURN password: sealed, out of localStorage, and in the client\'s rtcConfig from its start');
   }
