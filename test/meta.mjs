@@ -24,7 +24,6 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { openSecrets, SECRETS_DB } from '../lib/secrets.js';
 import createTorrentPackage from 'create-torrent';
 import { bencode, makeTorrent } from './torrents.mjs';
-import { readFileSync } from 'node:fs';
 
 const log = (...a) => console.log('•', ...a);
 const body = (n, seed = 1) => {
