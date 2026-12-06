@@ -2440,8 +2440,8 @@ try {
   assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'), 'has a maskable icon');
   assert.ok(manifest.share_target && manifest.protocol_handlers, 'share target and protocol handler declared');
   await waitFor(() => phone.evaluate(async () => {
-    const cache = await caches.open('swarmdeck-shell-v1');
-    return Boolean(await cache.match('./app.js') && await cache.match('./vendor/webtorrent.min.js') && await cache.match('./index.html'));
+    const cache = await caches.open('swarmdeck-shell-v2');
+    return Boolean(await cache.match('./app.js') && await cache.match('./vendor/webtorrent.min.js') && await cache.match('./vendor/llm-connect-sealed-store.js') && await cache.match('./index.html'));
   }), { label: 'app shell precache', timeout: 15000 });
   log('PWA manifest + app shell cache OK');
 
