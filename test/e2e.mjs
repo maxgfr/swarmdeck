@@ -1990,6 +1990,7 @@ try {
     assert.equal(await ed.textContent('#ed-rule'), 'Tracker rules — PTP: source PTP, pieces ≤ 16 MiB');
     assert.equal(await hashShown(), one.infoHash, 'a rule is offered, never applied by itself');
     await ed.click('#ed-rule-source');
+    await waitFor(() => ed.inputValue('#ed-source').then((value) => value === 'PTP'), { label: 'the PTP rule applied', timeout: 5000 });
     assert.equal(await ed.inputValue('#ed-source'), 'PTP');
     await ed.waitForSelector('#editor-new', { state: 'visible', timeout: 5000 });
     assert.equal(await ed.isVisible('#ed-rule-source'), false, 'and no longer offered once set');
