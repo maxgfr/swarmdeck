@@ -28,7 +28,7 @@
     "eslint": "^9.39.0",
     "fake-indexeddb": "^6.2.7",
     "globals": "^15.0.0",
-    "llm-connect": "3.0.5",
+    "llm-connect": "3.0.7",
     "playwright": "^1.63.0",
     "webtorrent": "^2.8.5",
     "esbuild": "0.28.2"
