@@ -5033,8 +5033,13 @@ try {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__copied = text; } } });
     window.__keepAsked = 0;
     if (navigator.storage) {
-      navigator.storage.persist = async () => { window.__keepAsked += 1; return true; };
-      navigator.storage.persisted = async () => window.__keepAsked > 0;
+      // WebKit can collect the native StorageManager wrapper; install the mock
+      // on its prototype so a later wrapper still sees it.
+      const storagePrototype = Object.getPrototypeOf(navigator.storage);
+      Object.defineProperties(storagePrototype, {
+        persist: { configurable: true, value: async () => { window.__keepAsked += 1; return true; } },
+        persisted: { configurable: true, value: async () => window.__keepAsked > 0 },
+      });
     }
   }, { t: trackerUrl, rtc: rtcConfig });
   await diag.goto(site.url);
@@ -5047,6 +5052,7 @@ try {
   await diag.locator('.torrent .name', { hasText: 'diagnosed.bin' }).waitFor({ timeout: 10000 });
   await diag.setInputFiles('#torrent-file-input', { name: 'public.torrent', mimeType: 'application/x-bittorrent', buffer: makeTorrent(rnd(20000, 92), { name: 'second.bin', trackers: [trackerUrl] }).buf });
   await diag.locator('.torrent .name', { hasText: 'second.bin' }).waitFor({ timeout: 10000 });
+  await diag.waitForFunction(() => window.__keepAsked > 0, null, { timeout: 5000 });
   assert.equal(await diag.evaluate(() => window.__keepAsked), 1, 'and asked once, when a torrent is first added');
   await diag.click('#settings-btn');
   await diag.waitForSelector('#settings-dialog[open]');
