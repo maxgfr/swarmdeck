@@ -24,7 +24,6 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { openSecrets, SECRETS_DB } from '../lib/secrets.js';
 import createTorrentPackage from 'create-torrent';
 import { bencode, makeTorrent } from './torrents.mjs';
-import { readFileSync } from 'node:fs';
 
 const log = (...a) => console.log('•', ...a);
 const body = (n, seed = 1) => {
@@ -690,13 +689,11 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.equal(await box.write(rtcKeys), true, 'stored');
   assert.deepEqual(await box.read(), rtcKeys, 'read back');
   const raw = await rawRecords(SECRETS_DB, 'kv');
-  const key = raw.find((v) => v instanceof CryptoKey);
-  assert.ok(key, 'an AES-GCM key');
-  assert.equal(key.extractable, false, 'that cannot be read out');
-  await assert.rejects(crypto.subtle.exportKey('raw', key));
-  const sealed = raw.find((v) => v && v.iv);
-  assert.equal(sealed.v, 2, 'the name bound to the record');
-  assert.equal(/TORBOX-KEY|PUTIO-TOKEN|TURN-PASS/.test(Buffer.from(sealed.ciphertext).toString('latin1')), false, 'the keys only as ciphertext');
+  const key = raw.find((v) => v instanceof Uint8Array && v.length === 33);
+  assert.ok(key && key[0] === 3, 'a versioned PQBox data key');
+  const sealed = raw.find((v) => v instanceof Uint8Array && v.length > 33);
+  assert.ok(sealed && sealed[0] === 3 && Buffer.from(sealed.subarray(1,4)).toString() === 'PQB');
+  assert.equal(/TORBOX-KEY|PUTIO-TOKEN|TURN-PASS/.test(Buffer.from(sealed).toString('latin1')), false, 'the keys only as ciphertext');
   // Another tab, another connection: the same key, the same keys.
   assert.deepEqual(await openSecrets().read(), rtcKeys);
 
@@ -739,20 +736,14 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   delete globalThis.indexedDB;
   await assert.rejects(openSecrets().read());
   assert.equal(await openSecrets().write(keys), false);
-  log('cloud keys and TURN credentials: taken out of the settings, sealed under a non-extractable key, moved from the old box');
+  log('cloud keys and TURN credentials: taken out of the settings, sealed with PQBox, moved from the old box');
 }
 
-/* ---------- vendor/llm-connect-sealed-store.js: llm-connect's file, as published ---------- */
+/* ---------- reproducible PQBox bundle ---------- */
 {
-  const vendored = readFileSync(new URL('../vendor/llm-connect-sealed-store.js', import.meta.url), 'utf8');
-  const pkg = new URL('../node_modules/llm-connect/', import.meta.url);
-  const { version } = JSON.parse(readFileSync(new URL('package.json', pkg), 'utf8'));
-  const header = vendored.slice(0, vendored.indexOf('\n\n') + 2);
-  assert.ok(header.startsWith(`// Vendored from llm-connect@${version}, build/sealed-store.js`), `the header names the installed llm-connect (${version})`);
-  assert.match(header, /Do not edit/);
-  assert.equal(vendored.slice(header.length), readFileSync(new URL('build/sealed-store.js', pkg), 'utf8'), 'byte for byte the package\'s build/sealed-store.js');
-  assert.doesNotMatch(vendored, /^\s*import\s/m, 'and it imports nothing, so it runs as it is');
-  log('vendor/llm-connect-sealed-store.js is llm-connect\'s own file');
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['scripts/vendor-secrets.mjs', '--check'], { cwd: new URL('..', import.meta.url) });
+  log('vendor/llm-connect-sealed-store.js matches the locked packages');
 }
 
 console.log('\nAll .torrent workshop checks passed.');

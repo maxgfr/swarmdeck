@@ -1741,11 +1741,11 @@ try {
       const r = indexedDB.open('swarmdeck-sealed');
       r.onsuccess = () => {
         const all = r.result.transaction('kv', 'readonly').objectStore('kv').getAll();
-        all.onsuccess = () => resolve(all.result.filter((v) => v && v.iv).map((v) => ({ v: v.v, clear: new TextDecoder('latin1').decode(v.ciphertext).includes('CLEAR-TURN-PASSWORD') })));
+        all.onsuccess = () => resolve(all.result.filter((v) => v instanceof Uint8Array && v.length > 4 && v[0] === 3 && v[1] === 0x50 && v[2] === 0x51 && v[3] === 0x42).map((v) => ({ v: v[0], clear: new TextDecoder('latin1').decode(v).includes('CLEAR-TURN-PASSWORD') })));
       };
       r.onerror = () => resolve(null);
     }));
-    assert.deepEqual(atRest, [{ v: 2, clear: false }], 'sealed in swarmdeck-sealed, the name bound to the record');
+    assert.deepEqual(atRest, [{ v: 3, clear: false }], 'sealed in swarmdeck-sealed, the name bound to the record');
     await turnCtx.close();
     log('a TURN password: sealed, out of localStorage, and in the client\'s rtcConfig from its start');
   }
@@ -1990,6 +1990,7 @@ try {
     assert.equal(await ed.textContent('#ed-rule'), 'Tracker rules — PTP: source PTP, pieces ≤ 16 MiB');
     assert.equal(await hashShown(), one.infoHash, 'a rule is offered, never applied by itself');
     await ed.click('#ed-rule-source');
+    await waitFor(() => ed.inputValue('#ed-source').then((value) => value === 'PTP'), { label: 'the PTP rule applied', timeout: 5000 });
     assert.equal(await ed.inputValue('#ed-source'), 'PTP');
     await ed.waitForSelector('#editor-new', { state: 'visible', timeout: 5000 });
     assert.equal(await ed.isVisible('#ed-rule-source'), false, 'and no longer offered once set');
@@ -2440,8 +2441,8 @@ try {
   assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'), 'has a maskable icon');
   assert.ok(manifest.share_target && manifest.protocol_handlers, 'share target and protocol handler declared');
   await waitFor(() => phone.evaluate(async () => {
-    const cache = await caches.open('swarmdeck-shell-v1');
-    return Boolean(await cache.match('./app.js') && await cache.match('./vendor/webtorrent.min.js') && await cache.match('./index.html'));
+    const cache = await caches.open('swarmdeck-shell-v2');
+    return Boolean(await cache.match('./app.js') && await cache.match('./vendor/webtorrent.min.js') && await cache.match('./vendor/llm-connect-sealed-store.js') && await cache.match('./index.html'));
   }), { label: 'app shell precache', timeout: 15000 });
   log('PWA manifest + app shell cache OK');
 
@@ -5032,8 +5033,13 @@ try {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__copied = text; } } });
     window.__keepAsked = 0;
     if (navigator.storage) {
-      navigator.storage.persist = async () => { window.__keepAsked += 1; return true; };
-      navigator.storage.persisted = async () => window.__keepAsked > 0;
+      // WebKit can collect the native StorageManager wrapper; install the mock
+      // on its prototype so a later wrapper still sees it.
+      const storagePrototype = Object.getPrototypeOf(navigator.storage);
+      Object.defineProperties(storagePrototype, {
+        persist: { configurable: true, value: async () => { window.__keepAsked += 1; return true; } },
+        persisted: { configurable: true, value: async () => window.__keepAsked > 0 },
+      });
     }
   }, { t: trackerUrl, rtc: rtcConfig });
   await diag.goto(site.url);
@@ -5046,6 +5052,7 @@ try {
   await diag.locator('.torrent .name', { hasText: 'diagnosed.bin' }).waitFor({ timeout: 10000 });
   await diag.setInputFiles('#torrent-file-input', { name: 'public.torrent', mimeType: 'application/x-bittorrent', buffer: makeTorrent(rnd(20000, 92), { name: 'second.bin', trackers: [trackerUrl] }).buf });
   await diag.locator('.torrent .name', { hasText: 'second.bin' }).waitFor({ timeout: 10000 });
+  await diag.waitForFunction(() => window.__keepAsked > 0, null, { timeout: 5000 });
   assert.equal(await diag.evaluate(() => window.__keepAsked), 1, 'and asked once, when a torrent is first added');
   await diag.click('#settings-btn');
   await diag.waitForSelector('#settings-dialog[open]');

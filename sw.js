@@ -13,7 +13,7 @@ const ANSWER_TIMEOUT_MS = 8000;
 
 /* App shell cache so the installed app opens offline and loads instantly.
  * Network first, cache as fallback: a deploy is picked up on the next online load. */
-const SHELL_CACHE = 'swarmdeck-shell-v1';
+const SHELL_CACHE = 'swarmdeck-shell-v2';
 /* The shell cached when the app was Phone Torrent: cleared as this worker takes over. */
 const OLD_SHELL_PREFIX = 'phone-torrent-shell-';
 const SHELL_FILES = [
