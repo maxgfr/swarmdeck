@@ -118,6 +118,32 @@ await check('deleting everything takes only the remembered torrents\' stores fro
   assert.deepEqual(Object.keys(tree(root)), ['Notes - cccccccc', 'Other app - deadbeef', 'swarmdeck']);
 });
 
+await check('a move that is stopped loses no piece, and the next start goes on from there', async () => {
+  const film = store('p0', 'p1', 'p2');
+  const { root, home } = origin({ 'Film - aaaaaaaa': film });
+  broken.after = 1;
+  await opfs.adoptRootStores(root, home, LISTED);
+  broken.after = Infinity;
+  const left = tree(root);
+  const both = { ...left.swarmdeck['Film - aaaaaaaa'], ...left['Film - aaaaaaaa'] };
+  assert.deepEqual(both, { 0: 'p0', 1: 'p1', 2: 'p2' }, 'every piece is still in one of the two');
+  await opfs.adoptRootStores(root, home, LISTED);
+  assert.deepEqual(tree(root), { swarmdeck: { 'Film - aaaaaaaa': { 0: 'p0', 1: 'p1', 2: 'p2' } } });
+});
+
+await check('a tab closed while an earlier version was copying loses no piece', async () => {
+  // One piece copied, the next just made and still empty, the last not begun; and one downloaded since.
+  const { root, home } = origin({ 'Film - aaaaaaaa': store('p0', 'p1', 'p2') }, { 'Film - aaaaaaaa': directory({ 0: file('p0'), 1: file(''), 7: file('p7') }) });
+  await opfs.adoptRootStores(root, home, LISTED);
+  assert.deepEqual(tree(root), { swarmdeck: { 'Film - aaaaaaaa': { 0: 'p0', 1: 'p1', 2: 'p2', 7: 'p7' } } });
+});
+
+await check('a piece already in the app\'s directory is never written over, nor another one of that number deleted', async () => {
+  const { root, home } = origin({ 'Kept - cccccccc': store('old', 'p1') }, { 'Kept - cccccccc': store('new') });
+  await opfs.adoptRootStores(root, home, LISTED);
+  assert.deepEqual(tree(root), { swarmdeck: { 'Kept - cccccccc': { 0: 'new', 1: 'p1' } }, 'Kept - cccccccc': { 0: 'old' } });
+});
+
 /* ---------- the list of torrents, coming from Phone Torrent's database ---------- */
 
 // Alone in needing this module: the checks above do not depend on it.

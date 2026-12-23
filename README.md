@@ -574,7 +574,8 @@ list's layout, a paused torrent in its database, a share in its inbox — opened
 moves all of it to the new names, removes the old ones, and finds it all again after a reload.
 
 `test/storage.mjs` is what the app may delete in a storage it shares with every page of its origin: at
-the root of OPFS, only the store of a torrent its own list remembers. And the list coming from Phone Torrent: whole, or
+the root of OPFS, only the store of a torrent its own list remembers, moved piece by piece so that a tab closed halfway
+loses none. And the list coming from Phone Torrent: whole, or
 not at all and again at the next start, whatever fails or closes halfway.
 
 `test/robustness.mjs` runs first: a storage, a cache or a cloud service that answers wrongly or not at
