@@ -7,6 +7,7 @@ import { grabEntries, filesFromEntries, droppedText, draggingFiles } from './lib
 import { canPickFolder, pickFolder, existing, writeToFolder } from './lib/folder-save.js';
 import { hashPieces } from './lib/torrent-hash.js';
 import { OPFS_HOME, STORE_DIR_RE, adoptRootStores, dropRootStores, storeHashes, unclaimedStores } from './lib/opfs-home.js';
+import { LIST_STORE, openTorrentDb } from './lib/torrent-db.js';
 import { openSecrets } from './lib/secrets.js';
 import { hasKeys, keysOf, sameKeys, wantsTurnCredential, withKeys, withoutKeys } from './lib/cloud-keys.js';
 import { createOptionsUI, creationOptions, normalizeCreate } from './lib/create-options.js';
@@ -34,7 +35,6 @@ const RETIRED_TRACKERS = ['wss://tracker.btorrent.xyz', 'wss://tracker.files.fm:
 /* Where this app keeps things in the browser. */
 const SETTINGS_KEY = 'swarmdeck:settings';
 const DB_NAME = 'swarmdeck';
-const DB_STORE = 'torrents';
 const INBOX_CACHE = 'swarmdeck-inbox';
 const TRACKER_LIST_KEY = 'swarmdeck:trackerlist';
 const RD_OWED_KEY = 'swarmdeck:rd-owed';
@@ -562,89 +562,21 @@ let dbPromise = null;
 
 function openDb() {
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      let created = false;
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        created = true;
-        req.result.createObjectStore(DB_STORE, { keyPath: 'infoHash' });
-      };
-      req.onsuccess = async () => {
-        const db = req.result;
-        db.onversionchange = () => { db.close(); dbPromise = null; };
-        db.onclose = () => { dbPromise = null; };
-        // Made just now: the torrents Phone Torrent remembered come into it before anything reads it.
-        // When they cannot, this one goes again (it holds nothing yet), and the next start tries anew.
-        if (created && !(await adoptOldDb(db))) {
-          dbPromise = null;
-          db.close();
-          indexedDB.deleteDatabase(DB_NAME);
-          reject(new Error('the torrents of Phone Torrent could not be copied'));
-          return;
-        }
-        resolve(db);
-      };
-      req.onerror = () => { dbPromise = null; reject(req.error); };
+    // What Phone Torrent remembered comes into it as it is made (lib/torrent-db.js).
+    dbPromise = openTorrentDb(DB_NAME, OLD_DB_NAME).then((db) => {
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      db.onclose = () => { dbPromise = null; };
+      return db;
     });
+    dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
 }
 
-/** The records of Phone Torrent's database, or [] when there is none: never makes one by asking. */
-function oldDbRecords() {
-  return new Promise((resolve) => {
-    let req;
-    try {
-      req = indexedDB.open(OLD_DB_NAME);
-    } catch {
-      resolve([]);
-      return;
-    }
-    // Asked to be made: there was none. Called off, so none is made.
-    req.onupgradeneeded = () => req.transaction.abort();
-    req.onerror = (event) => {
-      event.preventDefault?.();
-      resolve([]);
-    };
-    req.onsuccess = () => {
-      const old = req.result;
-      if (!old.objectStoreNames.contains(DB_STORE)) {
-        old.close();
-        resolve([]);
-        return;
-      }
-      const all = old.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAll();
-      all.onsuccess = () => { old.close(); resolve(all.result || []); };
-      all.onerror = () => { old.close(); resolve([]); };
-    };
-  });
-}
-
-/** Phone Torrent's list of torrents, moved into this database; then its own goes. False when it was not copied: it stays. */
-async function adoptOldDb(db) {
-  const records = await oldDbRecords();
-  if (records.length) {
-    const copied = await new Promise((resolve) => {
-      const tx = db.transaction(DB_STORE, 'readwrite');
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-      try {
-        for (const record of records) tx.objectStore(DB_STORE).put(record);
-      } catch {
-        resolve(false);
-      }
-    });
-    if (!copied) return false;
-  }
-  try { indexedDB.deleteDatabase(OLD_DB_NAME); } catch { /* it stays, and is harmless */ }
-  return true;
-}
-
 function runTx(mode, fn) {
   return openDb().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction(DB_STORE, mode);
-    const req = fn(tx.objectStore(DB_STORE));
+    const tx = db.transaction(LIST_STORE, mode);
+    const req = fn(tx.objectStore(LIST_STORE));
     tx.oncomplete = () => resolve(req && req.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);

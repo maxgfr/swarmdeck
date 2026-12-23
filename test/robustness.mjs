@@ -170,6 +170,28 @@ await check('a directory of another page of the origin is never deleted, whateve
   assert.equal(await theirs(), 'theirs', 'after Delete all');
 });
 
+await check('a list of Phone Torrent that cannot be read deletes nothing', async (open) => {
+  const { page, prepared } = await open({
+    prepare: `(async () => { await (${rememberOne})('phone-torrent'); return (${storeOnePiece})(); })()`,
+    init: () => {
+      const real = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        if (this.transaction.db.name !== 'phone-torrent' || localStorage.getItem('test:storage-back')) return real.apply(this, args);
+        const request = { error: new DOMException('Internal error', 'UnknownError') };
+        setTimeout(() => request.onerror?.(new Event('error')));
+        return request;
+      };
+    },
+  });
+  if (prepared) assert.deepEqual(await stores(page), ['remembered - 99999999'], 'its pieces are still there');
+  assert.match(await page.textContent('#toasts'), prepared ? /could not be read/ : /^/, 'and the page says the list could not be read');
+  await page.evaluate(() => localStorage.setItem('test:storage-back', '1'));
+  await page.reload();
+  await ready(page);
+  assert.deepEqual(await names(page), ['remembered'], 'the torrent comes along once the storage answers');
+  if (prepared) assert.deepEqual(await stores(page), ['remembered - 99999999'], 'with its pieces');
+});
+
 await check('the list of Phone Torrent stays until it has been copied', async (open) => {
   const { page } = await open({
     prepare: `(${rememberOne})('phone-torrent')`,

@@ -118,6 +118,76 @@ await check('deleting everything takes only the remembered torrents\' stores fro
   assert.deepEqual(Object.keys(tree(root)), ['Notes - cccccccc', 'Other app - deadbeef', 'swarmdeck']);
 });
 
+/* ---------- the list of torrents, coming from Phone Torrent's database ---------- */
+
+// Alone in needing this module: the checks above do not depend on it.
+const { openTorrentDb } = await import('../lib/torrent-db.js').catch(() => ({}));
+
+const settled = (req) => new Promise((resolve, reject) => {
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+
+/** The origin as Phone Torrent left it: two torrents in its database. */
+async function phoneTorrent() {
+  globalThis.indexedDB = new IDBFactory();
+  const req = indexedDB.open('phone-torrent', 1);
+  req.onupgradeneeded = () => {
+    const torrents = req.result.createObjectStore('torrents', { keyPath: 'infoHash' });
+    torrents.put({ infoHash: 'a1', addedAt: 1 });
+    torrents.put({ infoHash: 'b2', addedAt: 2 });
+  };
+  (await settled(req)).close();
+}
+
+const databases = async () => (await indexedDB.databases()).map((d) => d.name).sort();
+
+async function listed(name) {
+  const db = await settled(indexedDB.open(name));
+  const all = await settled(db.transaction('torrents').objectStore('torrents').getAll());
+  db.close();
+  return all.map((r) => r.infoHash);
+}
+
+/** A read that fails while `run` does the way a browser reports it, by its request's error event, or a write refused at once. */
+async function failing(method, run) {
+  const real = IDBObjectStore.prototype[method];
+  const error = new DOMException('Internal error', 'UnknownError');
+  IDBObjectStore.prototype[method] = function () {
+    if (method === 'put') throw error;
+    const request = { error };
+    setTimeout(() => request.onerror?.(new Event('error')));
+    return request;
+  };
+  try {
+    await run();
+  } finally {
+    IDBObjectStore.prototype[method] = real;
+  }
+}
+
+await check('the list of Phone Torrent moves into the new database, and its own goes', async () => {
+  await phoneTorrent();
+  (await openTorrentDb('swarmdeck', 'phone-torrent')).close();
+  assert.deepEqual(await listed('swarmdeck'), ['a1', 'b2']);
+  assert.deepEqual(await databases(), ['swarmdeck']);
+  // With no old database, none is made by asking.
+  globalThis.indexedDB = new IDBFactory();
+  (await openTorrentDb('swarmdeck', 'phone-torrent')).close();
+  assert.deepEqual(await databases(), ['swarmdeck']);
+  assert.deepEqual(await listed('swarmdeck'), []);
+});
+
+for (const [method, what] of [['getAll', 'read'], ['put', 'copied']]) {
+  await check(`a list of Phone Torrent that cannot be ${what} is not taken for an empty one, and moves at the next start`, async () => {
+    await phoneTorrent();
+    await failing(method, () => assert.rejects(openTorrentDb('swarmdeck', 'phone-torrent'), /Internal error/));
+    assert.deepEqual(await databases(), ['phone-torrent'], 'nothing made, nothing deleted');
+    (await openTorrentDb('swarmdeck', 'phone-torrent')).close();
+    assert.deepEqual(await listed('swarmdeck'), ['a1', 'b2']);
+  });
+}
+
 /* ---------- the end ---------- */
 
 if (failed.length) {

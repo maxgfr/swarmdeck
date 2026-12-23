@@ -574,7 +574,8 @@ list's layout, a paused torrent in its database, a share in its inbox — opened
 moves all of it to the new names, removes the old ones, and finds it all again after a reload.
 
 `test/storage.mjs` is what the app may delete in a storage it shares with every page of its origin: at
-the root of OPFS, only the store of a torrent its own list remembers.
+the root of OPFS, only the store of a torrent its own list remembers. And the list coming from Phone Torrent: whole, or
+not at all and again at the next start, whatever fails or closes halfway.
 
 `test/robustness.mjs` runs first: a storage, a cache or a cloud service that answers wrongly or not at
 all, and a deploy under an open app. No torrent moves in it, so it takes seconds.
@@ -772,6 +773,7 @@ require it.
 | `lib/drop.js` | what is dropped: folders read all the way down, and text |
 | `lib/folder-save.js` | a torrent's files written into a folder of the computer |
 | `lib/opfs-home.js` | the pieces kept in OPFS under `swarmdeck/`; at the root the origin's other sites share, only what the app's own list remembers is touched |
+| `lib/torrent-db.js` | the database of remembered torrents, and Phone Torrent's list copied into it whole or not at all |
 | `lib/secrets.js`, `lib/cloud-keys.js` | the cloud keys and TURN credentials taken out of the settings and sealed at rest (llm-connect's sealedStore, vendored in `vendor/`) |
 | `sw.js` | turns that stream into a download, and receives Web Share Target posts |
 | `server/` | the real BitTorrent client, its API and its Dockerfile |
