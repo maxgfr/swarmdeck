@@ -604,12 +604,24 @@ async function dbPut(record) {
   }
 }
 
+/** Whether this torrent is forgotten: false when the list could not be written, and still has it. */
 async function dbDelete(infoHash) {
-  try { await runTx('readwrite', (store) => store.delete(infoHash)); } catch { /* ignore */ }
+  try {
+    await runTx('readwrite', (store) => store.delete(infoHash));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
+/** Whether nothing is remembered any more. */
 async function dbClear() {
-  try { await runTx('readwrite', (store) => store.clear()); } catch { /* ignore */ }
+  try {
+    await runTx('readwrite', (store) => store.clear());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The app's own directory of OPFS, where every torrent's store is (lib/opfs-home.js). */
@@ -4048,10 +4060,11 @@ els.bulkClear.addEventListener('click', () => {
 /** Remove a torrent and delete its data: asked for here, or in a copy that follows this one. */
 async function dropTorrent(torrent) {
   const infoHash = torrent.infoHash;
+  const seeding = Boolean(views.get(torrent)?.seeding); // a seed is never remembered
   if (infoHash) removedHere.add(infoHash);
   removeView(torrent);
   // Forget it first so a quick reload cannot restore it while the store is being destroyed.
-  if (infoHash) await dbDelete(infoHash);
+  const forgotten = !infoHash || await dbDelete(infoHash);
   // Taken over meanwhile (this copy was stopped by the question): the copy that leads removes it.
   if (follower) {
     if (infoHash) await askLead({ op: 'remove', infoHash });
@@ -4059,6 +4072,8 @@ async function dropTorrent(torrent) {
   }
   if (infoHash) otherCopies?.postMessage({ type: 'removed', infoHash });
   await removeFromClient(torrent);
+  // Without a database there is no list at all, and nothing that comes back.
+  if (!forgotten && 'indexedDB' in window && !seeding) toast(`"${torrent.name || infoHash}" could not be taken off the list kept in this browser: it will be back when this page reloads. Remove it again then.`, { error: true, timeout: 9000 });
   updateEmptyState();
   updateWakeLock();
 }
@@ -6673,14 +6688,17 @@ els.clearStorageBtn.addEventListener('click', async () => {
   toast('All stored torrent data deleted.');
 });
 
-/** Every torrent and its data, gone: asked for here, or in a copy that follows this one. */
+/** Every torrent and its data, gone: asked for here, or in a copy that follows this one. Throws when some of it is not. */
 async function deleteEverything() {
   clearing = true;
   clearedAt = Date.now();
+  const left = [];
   try {
     // Which stores are ours at the origin's root, only the list tells: read before it is emptied.
-    const remembered = storeHashes((await dbAll()) || []);
-    await dbClear();
+    const records = await dbAll();
+    const remembered = storeHashes(records || []);
+    // A list known to be empty, or a browser without a database, has nothing that could come back.
+    if (!(await dbClear()) && 'indexedDB' in window && records?.length !== 0) left.push('the list of torrents, which will be back when this page reloads');
     // Taken over meanwhile (this copy was stopped by the question, or frozen): the copy that leads now
     // has the torrents, and deletes them.
     if (follower) {
@@ -6693,27 +6711,33 @@ async function deleteEverything() {
       removeView(torrent);
       await removeFromClient(torrent);
     }
-    await deleteStoreDirs(remembered);
+    if (!(await deleteStoreDirs(remembered))) left.push('some of the downloaded data');
   } finally {
     clearing = false;
   }
   updateEmptyState();
   updateWakeLock();
+  if (left.length) throw new Error(`this browser's storage kept ${left.join(', and ')}. Close this app's other tabs, then try again.`);
 }
 
+/** Whether the pieces of every torrent are gone: these ones' (`remembered`) at the origin's root too. */
 async function deleteStoreDirs(remembered) {
   // Only touch our own directories: on *.github.io every project page shares one origin. A copy that
   // lost the lead meanwhile (frozen, then taken over) leaves them to the one that runs the torrents now.
+  if (!opfsOk || follower) return true;
+  let all = true;
   try {
-    if (!opfsOk || follower) throw new Error('not here');
     const home = await opfsHome();
     for await (const name of home.keys()) {
       if (follower) break;
-      await home.removeEntry(name, { recursive: true }).catch(() => {});
+      await home.removeEntry(name, { recursive: true }).catch((err) => { if (err?.name !== 'NotFoundError') all = false; });
     }
     // And those of the same torrents an earlier version left at the root, when they were not moved in yet.
     if (!follower) await dropRootStores(await navigator.storage.getDirectory(), remembered);
-  } catch { /* OPFS unavailable */ }
+  } catch {
+    return false;
+  }
+  return all;
 }
 
 /**

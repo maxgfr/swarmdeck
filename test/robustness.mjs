@@ -209,6 +209,36 @@ await check('the list of Phone Torrent stays until it has been copied', async (o
   assert.deepEqual(await names(page), ['remembered'], 'copied at the next start');
 });
 
+await check('Delete all does not say it is done when the list of torrents is still there', async (open) => {
+  const { page } = await open({
+    prepare: `(${rememberOne})('swarmdeck')`,
+    init: () => {
+      const real = IDBObjectStore.prototype.clear;
+      IDBObjectStore.prototype.clear = function (...args) {
+        if (this.name === 'torrents' && !localStorage.getItem('test:storage-back')) throw new DOMException('Internal error', 'UnknownError');
+        return real.apply(this, args);
+      };
+    },
+  });
+  const deleteAll = async () => {
+    await page.evaluate(() => { document.querySelector('#toasts').textContent = ''; });
+    page.once('dialog', (d) => d.accept());
+    await page.click('#clear-storage-btn');
+    await page.waitForFunction(() => /delete/i.test(document.querySelector('#toasts').textContent), null, { timeout: 15000 });
+    return page.textContent('#toasts');
+  };
+  assert.deepEqual(await names(page), ['remembered']);
+  await page.click('#settings-btn');
+  const said = await deleteAll();
+  assert.match(said, /Could not delete everything.*the list of torrents/);
+  assert.doesNotMatch(said, /data deleted/);
+  await page.evaluate(() => localStorage.setItem('test:storage-back', '1'));
+  assert.match(await deleteAll(), /All stored torrent data deleted/);
+  await page.reload();
+  await ready(page);
+  assert.deepEqual(await names(page), [], 'and then nothing comes back');
+});
+
 /* ---------- what a service answers ---------- */
 
 await check('a cloud service cannot put a script in a link', async (open) => {
