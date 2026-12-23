@@ -535,6 +535,7 @@ Swarmdeck was called Phone Torrent.
 npm run lint          # undefined and unused symbols, across the app, the server and the tests
 npm test              # the app, in a real browser
 npm run test:server   # the server, against a real peer
+npm run test:robustness # the quick part of it: storages, caches and services that fail
 npm run test:unit     # the .torrent workshop, the list's rules, drops and folder saves, no browser
 npm run test:cli      # the command line and the MCP server on .torrent files, no server
 npm run smoke:archive # the local server against archive.org, for real; not in CI
@@ -571,6 +572,9 @@ and a stream that comes up short refused without leaving a file cut short behind
 Phone Torrent (in `test/e2e.mjs`): an origin prepared as the old version left it — its settings, the
 list's layout, a paused torrent in its database, a share in its inbox — opened by Swarmdeck, which
 moves all of it to the new names, removes the old ones, and finds it all again after a reload.
+
+`test/robustness.mjs` runs first: a storage, a cache or a cloud service that answers wrongly or not at
+all, and a deploy under an open app. No torrent moves in it, so it takes seconds.
 
 `test/e2e.mjs` boots a WebSocket tracker and a static server, seeds a two‑file torrent through the
 UI of one browser context and downloads it in a second, phone‑sized one — the real UI throughout. It
