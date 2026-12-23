@@ -1,0 +1,172 @@
+/* What a browser, a server or a service does wrong, and what the page makes of it: a storage that
+ * fails to answer, a cache that never does, a deploy under an open app. No torrent moves here, so
+ * these are quick; the transfers themselves are in e2e.mjs.
+ *
+ * Every check runs, and the names of the ones that failed are printed at the end.
+ * BROWSER=webkit and CHROMIUM_PATH work as they do for e2e.mjs.
+ */
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import { startServer } from './serve.mjs';
+
+const BROWSER = process.env.BROWSER === 'webkit' ? 'webkit' : 'chromium';
+const WATCHDOG_MS = 4 * 60 * 1000;
+setTimeout(() => {
+  console.error(`WATCHDOG: these checks exceeded ${WATCHDOG_MS / 60000} minutes`);
+  process.exit(2);
+}, WATCHDOG_MS).unref();
+
+/** What the static server answers instead of the file, by path: a function given (req, res). */
+const answers = new Map();
+const site = await startServer();
+const [serveFile] = site.server.listeners('request');
+site.server.removeAllListeners('request');
+site.server.on('request', (req, res) => {
+  const answer = answers.get(req.url.split('?')[0]);
+  if (answer) answer(req, res);
+  else serveFile(req, res);
+});
+
+const browser = await (BROWSER === 'webkit' ? webkit.launch() : chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  // Nothing here may reach another machine.
+  args: ['--use-mock-keychain', '--password-store=basic', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+}));
+
+/** No tracker answers at this address (it is the static server's), and there is no STUN server to ask. */
+const QUIET = { trackers: [site.url.replace('http', 'ws')], trackerList: false, metadataSources: [], rtcConfig: { iceServers: [] } };
+
+/** A page of the app with a browser of its own, ready; `prepare` runs first, on a page of the origin that is not the app. */
+async function openApp({ context: options = {}, settings = QUIET, init, prepare } = {}) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await page.goto(`${site.url}icon.svg`);
+  await page.evaluate((s) => localStorage.setItem('swarmdeck:settings', JSON.stringify(s)), settings);
+  const prepared = prepare ? await page.evaluate(prepare) : undefined;
+  if (init) await page.addInitScript(init);
+  await page.goto(site.url);
+  await ready(page);
+  return { context, page, prepared };
+}
+
+async function ready(page) {
+  await page.waitForFunction(() => window.__swarmdeck?.client);
+  await page.evaluate(() => window.__swarmdeck.started);
+}
+
+const failed = [];
+async function check(name, run) {
+  const contexts = [];
+  const open = async (options) => {
+    const opened = await openApp(options);
+    contexts.push(opened.context);
+    return opened;
+  };
+  try {
+    await run(open);
+    console.log('•', name);
+  } catch (err) {
+    failed.push(name);
+    console.error(`✗ ${name}\n${err.stack || err}`);
+  } finally {
+    answers.clear();
+    for (const context of contexts) await context.close().catch(() => {});
+  }
+}
+
+/* ---------- storage ---------- */
+
+const KEPT = '9999999999999999999999999999999999999999';
+
+/** A database of torrents with one in it, paused: `name` is the database's. Runs in the page. */
+const rememberOne = `async (name) => {
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('torrents', { keyPath: 'infoHash' });
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const tx = req.result.transaction('torrents', 'readwrite');
+      tx.objectStore('torrents').put({
+        infoHash: '${KEPT}', source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:${KEPT}&dn=remembered' },
+        torrentFile: null, deselected: [], paused: true, cloud: null, reach: null, webSeeds: [], addedAt: 1,
+      });
+      tx.oncomplete = () => { req.result.close(); resolve(); };
+    };
+  });
+}`;
+
+/** One piece of that torrent on disk; false where a page cannot write to OPFS. Runs in the page. */
+const storeOnePiece = `async () => {
+  try {
+    const home = await (await navigator.storage.getDirectory()).getDirectoryHandle('swarmdeck', { create: true });
+    const dir = await home.getDirectoryHandle('remembered - 99999999', { create: true });
+    const w = await (await dir.getFileHandle('0', { create: true })).createWritable();
+    await w.write('piece 0');
+    await w.close();
+    return true;
+  } catch {
+    return false;
+  }
+}`;
+
+const stores = (page) => page.evaluate(async () => {
+  const home = await (await navigator.storage.getDirectory()).getDirectoryHandle('swarmdeck');
+  const names = [];
+  for await (const name of home.keys()) names.push(name);
+  return names;
+});
+
+const names = (page) => page.evaluate(() => [...window.__swarmdeck.views.keys()].map((t) => t.name));
+
+await check('a list of torrents that cannot be read deletes no download', async (open) => {
+  const { page, prepared } = await open({
+    prepare: `(async () => { await (${rememberOne})('swarmdeck'); return (${storeOnePiece})(); })()`,
+    // The storage fails this once, the way a browser reports it: by the request's error event.
+    init: () => {
+      const real = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (name, ...rest) {
+        if (name !== 'swarmdeck' || localStorage.getItem('test:storage-back')) return real.call(this, name, ...rest);
+        const request = { error: new DOMException('Internal error opening backing store', 'UnknownError') };
+        setTimeout(() => request.onerror?.(new Event('error')));
+        return request;
+      };
+    },
+  });
+  if (!prepared) return; // no OPFS writes from a page in this browser build
+  assert.deepEqual(await stores(page), ['remembered - 99999999'], 'its pieces are still there');
+  assert.match(await page.textContent('#toasts'), /could not be read/, 'and the page says the list could not be read');
+  await page.evaluate(() => localStorage.setItem('test:storage-back', '1'));
+  await page.reload();
+  await ready(page);
+  assert.deepEqual(await names(page), ['remembered'], 'the torrent is back once the storage answers');
+  assert.deepEqual(await stores(page), ['remembered - 99999999'], 'with its pieces');
+});
+
+await check('the list of Phone Torrent stays until it has been copied', async (open) => {
+  const { page } = await open({
+    prepare: `(${rememberOne})('phone-torrent')`,
+    init: () => {
+      const real = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'torrents' && !localStorage.getItem('test:storage-back')) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.apply(this, args);
+      };
+    },
+  });
+  await page.evaluate(() => localStorage.setItem('test:storage-back', '1'));
+  await page.reload();
+  await ready(page);
+  assert.deepEqual(await names(page), ['remembered'], 'copied at the next start');
+});
+
+/* ---------- the end ---------- */
+
+await browser.close();
+site.server.closeAllConnections();
+site.server.close();
+if (failed.length) {
+  console.error(`\n${failed.length} of these checks failed (${BROWSER}):\n${failed.map((n) => `  - ${n}`).join('\n')}`);
+  process.exit(1);
+}
+console.log(`\nAll of these checks passed (${BROWSER}).`);
+process.exit(0);
