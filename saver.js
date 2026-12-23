@@ -6,9 +6,15 @@
  *
  * Fallback path (no service worker, e.g. private browsing in some browsers):
  * collect the stream into a Blob and click a temporary <a download> link.
+ *
+ * The same worker plays a file in the page: a <video> asks it for ranges of
+ * bytes, and each range is a stream of its own.
  */
+import { byteRange } from './lib/media.js';
 
 const pending = new Map();
+/** The files being played, by id: asked for again at every seek, so they stay. */
+const playing = new Map();
 let registration = null;
 let keepAliveTimer = null;
 let activeStreams = 0;
@@ -61,7 +67,35 @@ export const saver = {
     if (this.mode === 'stream') return saveViaWorker(item);
     return saveViaBlob(item);
   },
+
+  /** Whether this browser can play a file of a torrent: it takes the service worker. */
+  canPlay() {
+    return Boolean(registration?.active);
+  },
+
+  /**
+   * The address a player can read a file at, by ranges, as it downloads. The same id again replaces
+   * what was there.
+   * @param {{ id: string, name: string, type: string, size: number, stream: (range: { start: number, end: number }) => ReadableStream<Uint8Array> }} item
+   */
+  playUrl(item) {
+    playing.set(item.id, item);
+    return `${new URL(registration.scope).pathname}play/${item.id}/${encodeURIComponent(item.name)}`;
+  },
 };
+
+/** One range of a file being played, as a job like a save's; nobody waits for its end. */
+function playJob(item, header) {
+  const range = byteRange(header, item.size);
+  return {
+    name: item.name,
+    size: range ? range.end - range.start + 1 : 0,
+    media: { type: item.type, total: item.size, range },
+    stream: () => (range ? item.stream({ start: range.start, end: range.end }) : new Blob([]).stream()),
+    resolve() {},
+    reject() {},
+  };
+}
 
 function waitForActive(reg) {
   return new Promise((resolve, reject) => {
@@ -85,7 +119,8 @@ function onWorkerMessage(event) {
   const data = event.data;
   if (!data || data.type !== 'swarmdeck:request') return;
   const port = event.ports[0];
-  const job = pending.get(data.id);
+  const played = playing.get(data.id);
+  const job = played ? playJob(played, data.range) : pending.get(data.id);
   if (!job) {
     port.postMessage({ type: 'notfound' });
     port.close();
@@ -106,7 +141,7 @@ function onWorkerMessage(event) {
 
   activeStreams++;
   startKeepAlive();
-  port.postMessage({ type: 'head', name: job.name, size: job.size });
+  port.postMessage({ type: 'head', name: job.name, size: job.size, media: job.media });
   let sent = 0;
 
   const finish = (err) => {

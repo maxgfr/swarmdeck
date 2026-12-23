@@ -46,6 +46,9 @@ and saved to the device file by file or as one `.zip`.
   the system; no Android browser hands them to a web app, so there it is share or paste. The card of a torrent
   you add is brought into view, below the cloud library when that is long.
 - **Choose the files you want.** Untick one and its pieces are never requested.
+- **Play video and audio in the page, while they download.** **Play** opens a player in the file's
+  row; the pieces it is waiting for are asked for first, and a seek goes where you point. It takes the
+  service worker, and a format this browser knows; a file it cannot play says so, and is there to save.
 - **Save file by file, or everything as one `.zip`** with the folder structure. A service worker
   turns each save into an ordinary browser download, so a multi‑gigabyte file never has to fit in
   memory; without a service worker the app falls back to building it in memory. A button stays busy
@@ -775,6 +778,7 @@ require it.
 | `lib/torrent-check.js` | files checked against a torrent, piece by piece |
 | `lib/torrent-list.js` | the list: search, filters, order, selection ranges, and its rows on the page |
 | `lib/drop.js` | what is dropped: folders read all the way down, and text |
+| `lib/media.js` | what a browser may play, and the bytes its player asks for |
 | `lib/folder-save.js` | a torrent's files written into a folder of the computer |
 | `lib/opfs-home.js` | the pieces kept in OPFS under `swarmdeck/`; at the root the origin's other sites share, only what the app's own list remembers is touched |
 | `lib/torrent-db.js` | the database of remembered torrents, and Phone Torrent's list copied into it whole or not at all |

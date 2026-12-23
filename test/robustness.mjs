@@ -388,6 +388,51 @@ await check('a private torrent without a tracker of its own is not announced to 
   assert.equal(await page.evaluate(() => window.__swarmdeck.client.torrents.length), 0, 'nothing is shared');
 });
 
+/* ---------- playing ---------- */
+
+await check('a file plays while it downloads, and a seek reads from there', async (open) => {
+  // Eight seconds of a quiet tone, and a slow web seed: a third of a second for each of its 32 pieces.
+  const rate = 32000;
+  const samples = Buffer.alloc(rate * 8 * 2);
+  for (let i = 0; i < samples.length / 2; i++) samples.writeInt16LE(Math.round(500 * Math.sin(i / 12)), i * 2);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + samples.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  [1, 1].forEach((v, i) => head.writeUInt16LE(v, 20 + i * 2));
+  head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28);
+  [2, 16].forEach((v, i) => head.writeUInt16LE(v, 32 + i * 2));
+  head.write('data', 36);
+  head.writeUInt32LE(samples.length, 40);
+  const body = Buffer.concat([head, samples]);
+  answers.set('/tone.wav', async (req, res) => {
+    const [, from, to] = /bytes=(\d+)-(\d+)/.exec(req.headers.range || '') || [];
+    if (from === undefined) return res.writeHead(200, { 'Content-Length': body.length }).end(req.method === 'HEAD' ? undefined : body);
+    const end = Math.min(Number(to), body.length - 1);
+    await new Promise((r) => setTimeout(r, 300));
+    return res.writeHead(206, { 'Content-Range': `bytes ${from}-${end}/${body.length}`, 'Content-Length': end - from + 1 }).end(body.subarray(Number(from), end + 1));
+  });
+  const { page } = await open();
+  if (!(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller)))) return; // no worker in this browser build
+  const { buf } = makeTorrent(body, { name: 'tone.wav', urlList: [`${site.url}tone.wav`] });
+  await page.setInputFiles('#torrent-file-input', { name: 'tone.torrent', mimeType: 'application/x-bittorrent', buffer: buf });
+  const play = page.getByRole('button', { name: 'Play tone.wav' });
+  await play.click();
+  const past = (seconds) => page.waitForFunction((t) => {
+    const audio = document.querySelector('.file-player audio');
+    if (audio?.paused) audio.play().catch(() => {});
+    return audio?.currentTime > t;
+  }, seconds, { timeout: 30000 });
+  await past(0.1);
+  assert.equal(await page.evaluate(() => [...window.__swarmdeck.views.keys()][0].files[0].done), false, 'before all of it is here');
+  assert.equal(Math.round(await page.evaluate(() => document.querySelector('.file-player audio').duration)), 8);
+  await page.evaluate(() => { document.querySelector('.file-player audio').currentTime = 5; });
+  await past(5.2);
+  assert.equal(await play.isVisible(), false, 'the player took the place of the button');
+});
+
 /* ---------- settings ---------- */
 
 await check('settings that could not be stored are not said to be saved', async (open) => {

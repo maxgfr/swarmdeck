@@ -18,6 +18,7 @@ import * as createOptions from '../lib/create-options.js';
 import { createSummary, creationOptions, creationProblems, normalizeCreate } from '../lib/create-options.js';
 import { FILTERS, SORTS, rowMatches, sortRows, rangeKeys, loadListPrefs, saveListPrefs } from '../lib/torrent-list.js';
 import { grabEntries, filesFromEntries, droppedText, draggingFiles } from '../lib/drop.js';
+import { byteRange, mediaType } from '../lib/media.js';
 import { safeSegment, existing, writeToFolder } from '../lib/folder-save.js';
 import { hasKeys, keysOf, sameKeys, wantsTurnCredential, withKeys, withoutKeys } from '../lib/cloud-keys.js';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
@@ -592,6 +593,24 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.equal(numbered, 5, 'how many got a number');
   assert.equal((await existing(crowded, alike)).length, alike.length, 'and each is found again under its own');
   log('saving into a folder: safe names, no two the same, folders made, a short stream refused and nothing left cut short');
+}
+
+/* ---------- playing a file: its type, and the bytes a player asks for ---------- */
+{
+  assert.equal(mediaType('Film.MKV'), 'video/x-matroska');
+  assert.equal(mediaType('a/b/song.flac'), 'audio/flac');
+  for (const name of ['notes.txt', 'mp4', 'film.mp4.exe', 'x.constructor', '']) assert.equal(mediaType(name), '', name);
+
+  const all = { start: 0, end: 99, partial: false };
+  assert.deepEqual(byteRange('', 100), all);
+  assert.deepEqual(byteRange('bytes=0-', 100), { start: 0, end: 99, partial: true });
+  assert.deepEqual(byteRange('bytes=10-19', 100), { start: 10, end: 19, partial: true });
+  assert.deepEqual(byteRange('bytes=90-500', 100), { start: 90, end: 99, partial: true }, 'cut at the end of the file');
+  assert.deepEqual(byteRange('bytes=-30', 100), { start: 70, end: 99, partial: true }, 'the last bytes');
+  assert.deepEqual(byteRange('bytes=-500', 100), { start: 0, end: 99, partial: true });
+  assert.equal(byteRange('bytes=100-', 100), null, 'nothing there');
+  for (const header of ['bytes=20-10', 'bytes=0-1,5-6', 'bytes=-', 'lines=1-2']) assert.deepEqual(byteRange(header, 100), all, `${header}: ignored`);
+  log('playing: types by name, and one range of bytes at a time');
 }
 
 /* ---------- the cloud services' keys and TURN credentials: never in clear in the settings, sealed at rest ---------- */

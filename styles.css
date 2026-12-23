@@ -248,6 +248,16 @@ body {
 .file.done .file-progress .bar { background: var(--accent); }
 .file.deselected { opacity: 0.55; }
 .save-btn { grid-area: save; }
+.file.playable {
+  grid-template-columns: 1fr auto auto auto;
+  grid-template-areas:
+    "check  size   play   save"
+    "prog   prog   play   save"
+    "player player player player";
+}
+.play-btn { grid-area: play; }
+.file-player { grid-area: player; }
+.file.deselected:not(.done) .play-btn { visibility: hidden; }
 
 .dialog {
   border: none;
@@ -362,7 +372,8 @@ body {
 .torrent.seeding .select-all-btn,
 .torrent.seeding .select-none-btn,
 .torrent.seeding .file-progress,
-.torrent.seeding .save-btn { display: none; }
+.torrent.seeding .save-btn,
+.torrent.seeding .play-btn { display: none; }
 .torrent.seeding .file { grid-template-areas: "check size"; grid-template-columns: 1fr auto; }
 .torrent.seeding .file-check input { display: none; }
 /* Sharing is not only for what you seed: a torrent you are downloading is one
@@ -413,7 +424,8 @@ body {
 .cloud-file-size { color: var(--muted); font-size: 0.85rem; }
 .cloud-file-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cloud-file-actions a { text-decoration: none; }
-.cloud-player video, .cloud-player audio { width: 100%; border-radius: 8px; background: #000; }
+.cloud-player video, .cloud-player audio, .file-player video, .file-player audio { width: 100%; border-radius: 8px; }
+.cloud-player video, .file-player video { background: #000; }
 
 /* ---- cloud fetch ---- */
 .cloud { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); display: grid; gap: 8px; }

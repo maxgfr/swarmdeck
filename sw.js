@@ -1,7 +1,8 @@
 /* Swarmdeck service worker.
  *
- * Its only job is to turn a ReadableStream that lives in the page into a real
- * HTTP download. The page registers a stream under an id, then navigates a
+ * Its main job is to turn a ReadableStream that lives in the page into a real
+ * HTTP download, or into what a <video> plays (`<scope>play/<id>/<filename>`,
+ * by byte ranges). The page registers a stream under an id, then navigates a
  * hidden iframe to `<scope>dl/<id>/<filename>`. This worker answers that
  * request by asking the open pages for the stream and piping its chunks into
  * the response with a `Content-Disposition: attachment` header, so the browser
@@ -31,6 +32,7 @@ const SHELL_FILES = [
   './lib/torrent-check.js',
   './lib/torrent-list.js',
   './lib/drop.js',
+  './lib/media.js',
   './lib/folder-save.js',
   './lib/opfs-home.js',
   './lib/torrent-db.js',
@@ -141,6 +143,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(serve(id));
     return;
   }
+  if (url.pathname.startsWith(scope + 'play/')) {
+    const id = url.pathname.slice((scope + 'play/').length).split('/')[0];
+    event.respondWith(serve(id, event.request.headers.get('range') || ''));
+    return;
+  }
   // The page that copies the data of the old address is a page of its own: never answered with the app's.
   if (url.pathname === scope + 'move.html') return;
   // Only the app shell is cached; everything else (tracker lists, remote files) goes straight to the network.
@@ -180,7 +187,8 @@ async function receiveShare(request, scope) {
   return Response.redirect(`${scope}?shared=1`, 303);
 }
 
-async function serve(id) {
+/** Answers with what a page holds under that id: a file to save, or the `range` of one its player asks for. */
+async function serve(id, range) {
   const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   if (clientList.length === 0) return notFound();
 
@@ -201,12 +209,16 @@ async function serve(id) {
           }
         }
       };
-      client.postMessage({ type: 'swarmdeck:request', id }, [port2]);
+      client.postMessage({ type: 'swarmdeck:request', id, range }, [port2]);
     }
   });
 
   if (!answer) return notFound();
   const { head, port } = answer;
+  if (head.media && !head.media.range) {
+    port.close();
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${head.media.total}`, 'Cache-Control': 'no-store' } });
+  }
 
   const body = new ReadableStream({
     pull(controller) {
@@ -236,6 +248,20 @@ async function serve(id) {
       port.close();
     },
   });
+
+  if (head.media) {
+    const { total, type, range: { start, end, partial } } = head.media;
+    return new Response(body, {
+      status: partial ? 206 : 200,
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(head.size),
+        'Accept-Ranges': 'bytes',
+        ...(partial ? { 'Content-Range': `bytes ${start}-${end}/${total}` } : {}),
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
 
   const headers = new Headers({
     'Content-Type': 'application/octet-stream',

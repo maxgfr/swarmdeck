@@ -4,6 +4,7 @@ import { saver } from './saver.js';
 import { createEditor } from './lib/editor.js';
 import { parseMagnet, createTorrent, ruleFor, ruleProblems, relativePath, withPaths, commonFolder } from './lib/torrent-meta.js';
 import { grabEntries, filesFromEntries, droppedText, draggingFiles } from './lib/drop.js';
+import { mediaType } from './lib/media.js';
 import { canPickFolder, pickFolder, existing, writeToFolder } from './lib/folder-save.js';
 import { hashPieces } from './lib/torrent-hash.js';
 import { OPFS_HOME, STORE_DIR_RE, adoptRootStores, dropRootStores, storeHashes, unclaimedStores } from './lib/opfs-home.js';
@@ -2093,7 +2094,44 @@ const CLOUD_PROVIDERS = {
 
 /* ---------- the cloud library: everything the account holds, like a cloud torrent service ---------- */
 
-const PLAYABLE = /\.(mp4|m4v|webm|ogv|mov|mkv|mp3|m4a|aac|ogg|opus|flac|wav)$/i;
+/** `play` opens a player in `holder` for the file at the address `source` gives; `instead` is what to do when this browser cannot play it. */
+function playWith(play, holder, name, source, instead) {
+  // Where a file that was playing stopped, when the connection went; and whether this browser
+  // ever decoded any of it, which is what it takes to play it.
+  let resumeAt = 0;
+  let played = false;
+  play.addEventListener('click', () => {
+    holder.hidden = false;
+    holder.textContent = '';
+    const media = document.createElement(mediaType(name).startsWith('audio/') ? 'audio' : 'video');
+    media.controls = true;
+    media.playsInline = true;
+    const from = resumeAt;
+    resumeAt = 0;
+    if (from) media.addEventListener('loadedmetadata', () => { media.currentTime = from; }, { once: true });
+    media.addEventListener('loadeddata', () => { played = true; }, { once: true });
+    // Offered by the name alone: whether this browser can play the file is known only by trying —
+    // an .mkv, the most common, plays in Chrome and not in Safari, whatever canPlayType says. One
+    // that cannot says so, with what to do instead, rather than leaving a black box. A network
+    // error, or any error once some of it has played, is the connection instead — the phone
+    // changed networks, the server restarted — and Play goes on from where it stopped. (Chrome
+    // reports a link refused before anything played as a format it does not know.)
+    media.addEventListener('error', () => {
+      play.hidden = false;
+      if (played || media.error?.code === MediaError.MEDIA_ERR_NETWORK) {
+        resumeAt = media.currentTime || from;
+        toast(`Lost the connection while playing "${name}": press Play to go on from where it stopped.`, { error: true, timeout: 9000 });
+        return;
+      }
+      holder.hidden = true;
+      toast(`This browser cannot play "${name}": ${instead}.`, { error: true, timeout: 9000 });
+    }, { once: true });
+    media.src = source();
+    holder.appendChild(media);
+    play.hidden = true;
+  });
+}
+
 let cloudItems = [];
 // The service, address and key the items were listed from.
 let cloudItemsFrom = '';
@@ -2280,42 +2318,8 @@ function addCloudFiles(item, filesEl) {
     save.href = href;
     save.setAttribute('download', file.name);
     const play = $('.cloud-play', row);
-    if (PLAYABLE.test(file.name)) {
-      // Where a file that was playing stopped, when the connection went; and whether this browser
-      // ever decoded any of it, which is what it takes to play it.
-      let resumeAt = 0;
-      let played = false;
-      play.addEventListener('click', () => {
-        const holder = $('.cloud-player', row);
-        holder.hidden = false;
-        holder.textContent = '';
-        const media = document.createElement(/\.(mp3|m4a|aac|ogg|opus|flac|wav)$/i.test(file.name) ? 'audio' : 'video');
-        media.controls = true;
-        media.playsInline = true;
-        const from = resumeAt;
-        resumeAt = 0;
-        if (from) media.addEventListener('loadedmetadata', () => { media.currentTime = from; }, { once: true });
-        media.addEventListener('loadeddata', () => { played = true; }, { once: true });
-        // Offered by the name alone: whether this browser can play the file is known only by trying —
-        // an .mkv, the most common, plays in Chrome and not in Safari, whatever canPlayType says. One
-        // that cannot says so, with what to do instead, rather than leaving a black box. A network
-        // error, or any error once some of it has played, is the connection instead — the phone
-        // changed networks, the server restarted — and Play goes on from where it stopped. (Chrome
-        // reports a link refused before anything played as a format it does not know.)
-        media.addEventListener('error', () => {
-          play.hidden = false;
-          if (played || media.error?.code === MediaError.MEDIA_ERR_NETWORK) {
-            resumeAt = media.currentTime || from;
-            toast(`Lost the connection while playing "${file.name}": press Play to go on from where it stopped.`, { error: true, timeout: 9000 });
-            return;
-          }
-          holder.hidden = true;
-          toast(`This browser cannot play "${file.name}": use Save, or copy the Link into a player app such as VLC.`, { error: true, timeout: 9000 });
-        }, { once: true });
-        media.src = href;
-        holder.appendChild(media);
-        play.hidden = true;
-      });
+    if (mediaType(file.name)) {
+      playWith(play, $('.cloud-player', row), file.name, () => href, 'use Save, or copy the Link into a player app such as VLC');
     } else {
       play.hidden = true;
     }
@@ -3137,12 +3141,30 @@ function renderFiles(view) {
     $('.save-btn', li).title = rel;
     nameFor($('.save-btn', li), rel);
     $('.save-btn', li).addEventListener('click', () => saveFile(torrent, file, li));
+    if (canPlayHere(torrent, file)) {
+      const play = $('.play-btn', li);
+      nameFor(play, rel);
+      play.hidden = false;
+      li.classList.add('playable');
+      playWith(play, $('.file-player', li), file.name, () => saver.playUrl({
+        id: `${torrent.infoHash}-${index}`,
+        name: file.name,
+        type: mediaType(file.name),
+        size: file.length,
+        stream: (range) => file.stream(range),
+      }), 'use Save, and open it in a player app such as VLC');
+    }
     list.appendChild(li);
     view.fileEls.push(li);
   });
 
   if (!view.seeding) persistTorrent(view);
   refreshView(view);
+}
+
+/** Played as it arrives: the pieces the player is waiting for are asked for first. */
+function canPlayHere(torrent, file) {
+  return runsHere(torrent) && saver.canPlay() && file.length > 0 && Boolean(mediaType(file.name));
 }
 
 function selectedFiles(view) {
