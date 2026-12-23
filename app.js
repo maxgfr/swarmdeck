@@ -10,7 +10,7 @@ import { OPFS_HOME, STORE_DIR_RE, adoptRootStores, dropRootStores, storeHashes, 
 import { LIST_STORE, openTorrentDb } from './lib/torrent-db.js';
 import { openSecrets } from './lib/secrets.js';
 import { hasKeys, keysOf, sameKeys, wantsTurnCredential, withKeys, withoutKeys } from './lib/cloud-keys.js';
-import { createOptionsUI, creationOptions, normalizeCreate } from './lib/create-options.js';
+import { createOptionsUI, creationOptions, creationRefusal, normalizeCreate } from './lib/create-options.js';
 import { createPresetsUI, normalizePresets } from './lib/presets.js';
 import { FILTERS, SORTS, rowMatches, sortRows, rangeKeys, loadListPrefs, saveListPrefs, createTorrentList } from './lib/torrent-list.js';
 
@@ -2807,8 +2807,10 @@ function warnRules(made, created) {
   if (problems.length) toast(problems.join(' '), { error: true, timeout: 9000 });
 }
 
-/** What createTorrent is given for these Seed & share options. */
+/** What createTorrent is given for these Seed & share options; throws when no torrent can be made with them. */
 function creationFor(options) {
+  const refusal = creationRefusal(options);
+  if (refusal) throw new Error(refusal);
   return creationOptions(options, { appTrackers: effectiveTrackers(), createdBy: CREATED_BY });
 }
 

@@ -294,6 +294,17 @@ await check('the code that seals keys is only fetched for someone who has one', 
   assert.equal(await page.inputValue('#cloud-key'), 'a-key-of-nobody', 'and to read it at the next visit');
 });
 
+/* ---------- sharing ---------- */
+
+await check('a private torrent without a tracker of its own is not announced to the public ones', async (open) => {
+  const { page } = await open({ settings: { ...QUIET, createOptions: { private: true } } });
+  await page.click('#tab-btn-seed');
+  await page.setInputFiles('#seed-file-input', [{ name: 'secret.txt', mimeType: 'text/plain', buffer: Buffer.from('secret') }]);
+  await page.waitForFunction(() => document.querySelector('.torrent') || /none is written/.test(document.querySelector('#toasts').textContent), null, { timeout: 15000 });
+  assert.match(await page.textContent('#toasts'), /private torrent is announced to its own trackers only/);
+  assert.equal(await page.evaluate(() => window.__swarmdeck.client.torrents.length), 0, 'nothing is shared');
+});
+
 /* ---------- fields and names ---------- */
 
 await check('no field zooms the page in on an iPhone, and what has no text has a name', async (open) => {

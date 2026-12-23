@@ -14,6 +14,7 @@ import {
 import { normalizePreset, normalizePresets, presetSummary } from '../lib/presets.js';
 import { hashInline } from '../lib/torrent-hash.js';
 import { matchFiles, checkTorrent, describeCheck } from '../lib/torrent-check.js';
+import * as createOptions from '../lib/create-options.js';
 import { createSummary, creationOptions, creationProblems, normalizeCreate } from '../lib/create-options.js';
 import { FILTERS, SORTS, rowMatches, sortRows, rangeKeys, loadListPrefs, saveListPrefs } from '../lib/torrent-list.js';
 import { grabEntries, filesFromEntries, droppedText, draggingFiles } from '../lib/drop.js';
@@ -351,6 +352,13 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.equal(ruled.creationDate, null);
   assert.equal(ruled.createdBy, '');
   assert.equal(creationOptions({ trackers: 'https://tracker.passthepopcorn.me/k/announce', source: 'mine' }).source, 'mine', 'unless one is set');
+  const alone = { private: true };
+  assert.deepEqual(creationOptions(alone, { appTrackers: ['wss://public'] }).trackers, [], 'the app\'s public trackers never stand in for a private torrent\'s own');
+  assert.match(createOptions.creationRefusal(alone), /private/i, 'which is not made without one');
+  assert.match(creationProblems(alone).join(), /none is written/, 'and said next to the options');
+  assert.equal(createSummary(alone), 'Auto pieces · private · no tracker yet');
+  assert.equal(createOptions.creationRefusal({ private: true, trackers: 'wss://mine' }), '');
+  assert.equal(createOptions.creationRefusal({}), '');
   assert.deepEqual(normalizeCreate({ pieceMode: 'nonsense', pieceSize: 3, targetCount: -5 }), { ...normalizeCreate({}), targetCount: 1 });
   log('Seed & share options: one line for the defaults, the app\'s trackers when none are written, the rule\'s source');
 }
