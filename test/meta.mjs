@@ -573,7 +573,18 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.equal(show.files.has('cut.bin'), false, 'and leaves no file cut short behind');
   await assert.rejects(writeToFolder(root, [{ path: ['Show', 'notes.txt'], size: 10, stream: streamOf('short') }]), /ended early/);
   assert.equal(String(show.files.get('notes.txt')), 'ok', 'one that was there stays as it was');
-  log('saving into a folder: safe names, folders made, a short stream refused and nothing left cut short');
+  // Names that come out the same: every file is kept, and only those that change get a number.
+  const crowded = folder();
+  const alike = [['a?.txt'], ['a_.txt'], ['a:.txt'], ['Read.me'], ['READ.ME'], ['sub', 'x'], ['sub'], ['s*b', 'x'], ['s_b', 'x']].map((path) => ({ path, size: 1 + path.join('/').length, stream: streamOf(`=${path.join('/')}`) }));
+  const numbered = await writeToFolder(crowded, alike);
+  const kept = (dir) => Object.fromEntries([...[...dir.files].map(([n, b]) => [n, String(b)]), ...[...dir.dirs].map(([n, d]) => [n, kept(d)])].sort());
+  assert.deepEqual(kept(crowded), {
+    'READ (2).ME': '=READ.ME', 'Read.me': '=Read.me', 'a_ (2).txt': '=a?.txt', 'a_ (3).txt': '=a:.txt', 'a_.txt': '=a_.txt',
+    'sub (2)': '=sub', s_b: { 'x (2)': '=s*b/x', x: '=s_b/x' }, sub: { x: '=sub/x' },
+  });
+  assert.equal(numbered, 5, 'how many got a number');
+  assert.equal((await existing(crowded, alike)).length, alike.length, 'and each is found again under its own');
+  log('saving into a folder: safe names, no two the same, folders made, a short stream refused and nothing left cut short');
 }
 
 /* ---------- the cloud services' keys and TURN credentials: never in clear in the settings, sealed at rest ---------- */

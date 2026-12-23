@@ -5416,8 +5416,8 @@ async function saveToFolder(torrent) {
     const n = there.length;
     if (n && !askUser(() => confirm(`Replace ${n} file${n === 1 ? '' : 's'} already in "${dir.name}"?`))) return;
     btn.textContent = 'Saving…';
-    await writeToFolder(dir, items, { onFile: (item, i) => { btn.textContent = `Saving ${i + 1} of ${items.length}…`; } });
-    toast(`Saved ${items.length === 1 ? `"${files[0].name}"` : `${items.length} files`} in "${dir.name}".`);
+    const numbered = await writeToFolder(dir, items, { onFile: (item, i) => { btn.textContent = `Saving ${i + 1} of ${items.length}…`; } });
+    toast(`Saved ${items.length === 1 ? `"${files[0].name}"` : `${items.length} files`} in "${dir.name}".${numbered ? ` ${numbered} of them got a number in ${numbered === 1 ? 'its name' : 'their names'}: a folder cannot hold two files of the same name.` : ''}`);
   } catch (err) {
     toast(`Could not save it in that folder: ${err.message}`, { error: true, timeout: 9000 });
   } finally {
