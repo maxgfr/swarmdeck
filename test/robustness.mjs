@@ -159,6 +159,27 @@ await check('the list of Phone Torrent stays until it has been copied', async (o
   assert.deepEqual(await names(page), ['remembered'], 'copied at the next start');
 });
 
+/* ---------- a deploy ---------- */
+
+await check('a file changed by a deploy is not taken from the HTTP cache', async (open) => {
+  let deploy = 'one';
+  // As GitHub Pages serves it: kept ten minutes, with an ETag to ask again by.
+  answers.set('/styles.css', (req, res) => {
+    const etag = `"${deploy}"`;
+    if (req.headers['if-none-match'] === etag) res.writeHead(304, { ETag: etag, 'Cache-Control': 'max-age=600' }).end();
+    else res.writeHead(200, { 'Content-Type': 'text/css', ETag: etag, 'Cache-Control': 'max-age=600' }).end(`/* deploy ${deploy} */`);
+  });
+  const { page } = await open();
+  await page.evaluate(() => navigator.serviceWorker?.ready);
+  await page.reload();
+  await ready(page);
+  if (!(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller)))) return; // no worker in this browser build
+  const css = () => page.evaluate(async () => (await fetch('./styles.css')).text());
+  assert.equal(await css(), '/* deploy one */');
+  deploy = 'two';
+  assert.equal(await css(), '/* deploy two */', 'the new file, not the one the browser may keep');
+});
+
 /* ---------- the end ---------- */
 
 await browser.close();

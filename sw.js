@@ -95,7 +95,10 @@ async function networkFirst(request) {
   const cache = await caches.open(SHELL_CACHE);
   const url = new URL(request.url);
   let answered = false;
-  const network = fetch(request).then((fresh) => {
+  // Asked of the server, not of the HTTP cache: GitHub Pages lets a browser keep each file for ten
+  // minutes, so a page opened just after a deploy could run new modules with old ones. An unchanged
+  // file costs a 304.
+  const network = fetch(request, { cache: 'no-cache' }).then((fresh) => {
     answered = true;
     stalledSince = 0;
     // Only store canonical shell URLs, never query-string variants (?magnet=…, ?shared=1).
