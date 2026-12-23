@@ -2266,18 +2266,31 @@ try {
    * closed one would otherwise sit out a reconnect delay of up to five minutes. The condition is
    * unchanged; it just stops depending on that cadence.
    */
-  const waitForFromSeeder = (fn, opts) => {
+  const waitForFromSeeder = async (fn, opts) => {
     let nudged = 0;
-    return waitFor(async () => {
-      if (Date.now() - nudged > 15000) {
-        nudged = Date.now();
-        await seeder.evaluate(() => {
-          const t = window.__swarmdeck.client.torrents[0];
-          try { if (t) window.__swarmdeck.askTrackersNow(t); } catch { /* page may be gone */ }
-        }).catch(() => {});
+    try {
+      return await waitFor(async () => {
+        if (Date.now() - nudged > 15000) {
+          nudged = Date.now();
+          await seeder.evaluate(() => {
+            const t = window.__swarmdeck.client.torrents[0];
+            try { if (t) window.__swarmdeck.askTrackersNow(t); } catch { /* page may be gone */ }
+          }).catch(() => {});
+        }
+        return fn();
+      }, opts);
+    } catch (err) {
+      // What each side knew when it gave up: without it, a run that times out says nothing of the cause.
+      for (const [name, page] of [['phone', phone], ['seeder', seeder]]) {
+        console.error(`${name}:`, await page.evaluate(() => JSON.stringify(window.__swarmdeck.client.torrents.map((t) => ({
+          me: window.__swarmdeck.client.peerId, hash: t.infoHash, done: t.done, progress: t.progress, paused: t.paused, destroyed: t.destroyed,
+          peers: Object.values(t._peers || {}).map((p) => ({ id: p.id, type: p.type, connected: p.connected, wire: Boolean(p.wire), ice: p.conn?._pc?.iceConnectionState })),
+          trackers: (t.discovery?.tracker?._trackers || []).map((tr) => ({ url: tr.announceUrl, open: Boolean(tr.socket?.connected), reconnecting: tr.reconnecting })),
+          log: window.__swarmdeck.views.get(t)?.log?.slice(-15),
+        })), null, 1)).catch((e) => `unreadable: ${e.message}`));
       }
-      return fn();
-    }, opts);
+      throw err;
+    }
   };
 
   /* ---------- a tracker socket that drops comes back when asked, not minutes later ----------
