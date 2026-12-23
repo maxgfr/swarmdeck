@@ -6,14 +6,50 @@
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-  <meta name="description" content="Download, share and edit torrents in your browser, on a phone or a computer, and save the files to your device. Runs entirely in the browser." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <!-- The page reaches under the status bar, which iOS then always draws in white: styles.css keeps
        something dark under it in light mode too. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Swarmdeck" />
-  <title>Swarmdeck</title>
+  <title>Swarmdeck: a torrent client that runs in your browser</title>
+  <meta name="description" content="Open a .torrent or a magnet link, choose the files and save them, or share your own. Works between browsers over WebRTC, or with a server you run." />
+  <link rel="canonical" href="https://swarmdeck.maxgfr.fr/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Swarmdeck" />
+  <meta property="og:title" content="Swarmdeck: a torrent client that runs in your browser" />
+  <meta property="og:description" content="Open a .torrent or a magnet link, choose the files and save them, or share your own. Works between browsers over WebRTC, or with a server you run." />
+  <meta property="og:url" content="https://swarmdeck.maxgfr.fr/" />
+  <meta property="og:image" content="https://swarmdeck.maxgfr.fr/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Swarmdeck",
+      "url": "https://swarmdeck.maxgfr.fr/",
+      "description": "Open a .torrent or a magnet link, choose the files and save them, or share your own. Works between browsers over WebRTC, or with a server you run.",
+      "image": "https://swarmdeck.maxgfr.fr/og.png",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Any",
+      "inLanguage": ["en"],
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "sameAs": "https://github.com/maxgfr/swarmdeck",
+      "author": {
+        "@type": "Person",
+        "name": "Maxime Golfier",
+        "url": "https://maxgfr.fr/"
+      }
+    }
+  </script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
@@ -35,7 +71,10 @@
   </header>
 
   <main class="container">
-    <noscript><p class="notice error">This app needs JavaScript enabled.</p></noscript>
+    <noscript>
+      <p>Swarmdeck downloads, shares and edits torrents from a web page, on a phone or a computer.</p>
+      <p class="notice error">This app needs JavaScript enabled.</p>
+    </noscript>
 
     <!-- On a computer, two panes: this one, with the ways in and the list, and the torrent open beside
          it. On a phone, one column, as before: the list stays out, and the cards follow the search,

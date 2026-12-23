@@ -785,6 +785,7 @@ require it.
 | `lib/secrets.js`, `lib/cloud-keys.js` | the cloud keys and TURN credentials taken out of the settings and sealed at rest (llm-connect's sealedStore, vendored in `vendor/`) |
 | `sw.js` | turns that stream into a download, and receives Web Share Target posts |
 | `move.html` | copies what the browser kept for the page's old address to its new one |
+| `robots.txt`, `sitemap.xml`, `og.png` | what search engines and link previews read |
 | `server/` | the real BitTorrent client, its API and its Dockerfile |
 | `cli/` | the command line, and `core.mjs`, what it and the MCP server do |
 | `mcp/` | the MCP server, for an AI |
