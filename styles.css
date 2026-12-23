@@ -264,7 +264,8 @@ body {
 .dialog-body { padding: 20px; display: grid; gap: 14px; }
 .dialog-body h2 { margin: 0; font-size: 1.1rem; }
 .field { display: grid; gap: 6px; }
-.field > span:not(.hint) { font-weight: 600; font-size: 0.9rem; }
+/* The label of a field, not a row with the field in it: that one would pass its size on, under the 16px an iPhone needs. */
+.field > span:not(.hint, .share-field) { font-weight: 600; font-size: 0.9rem; }
 .field textarea {
   font: 0.85rem ui-monospace, monospace;
   padding: 10px;

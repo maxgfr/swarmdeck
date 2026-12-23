@@ -249,6 +249,8 @@ await check('the code that seals keys is only fetched for someone who has one', 
 await check('no field zooms the page in on an iPhone, and what has no text has a name', async (open) => {
   const { page } = await open();
   await page.click('#tab-btn-seed');
+  // Several files are asked a name; left alone, Playwright cancels, and a cancelled name shares nothing.
+  page.once('dialog', (d) => d.accept('Two files'));
   await page.setInputFiles('#seed-file-input', [{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('a') }, { name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from('b') }]);
   await page.waitForSelector('.torrent .file');
   const seen = await page.evaluate(() => {
