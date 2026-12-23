@@ -574,7 +574,14 @@ function openDb() {
         db.onversionchange = () => { db.close(); dbPromise = null; };
         db.onclose = () => { dbPromise = null; };
         // Made just now: the torrents Phone Torrent remembered come into it before anything reads it.
-        if (created) await adoptOldDb(db);
+        // When they cannot, this one goes again (it holds nothing yet), and the next start tries anew.
+        if (created && !(await adoptOldDb(db))) {
+          dbPromise = null;
+          db.close();
+          indexedDB.deleteDatabase(DB_NAME);
+          reject(new Error('the torrents of Phone Torrent could not be copied'));
+          return;
+        }
         resolve(db);
       };
       req.onerror = () => { dbPromise = null; reject(req.error); };
@@ -613,19 +620,25 @@ function oldDbRecords() {
   });
 }
 
-/** Phone Torrent's list of torrents, moved into this database; then its own goes. */
+/** Phone Torrent's list of torrents, moved into this database; then its own goes. False when it was not copied: it stays. */
 async function adoptOldDb(db) {
   const records = await oldDbRecords();
   if (records.length) {
-    await new Promise((resolve) => {
+    const copied = await new Promise((resolve) => {
       const tx = db.transaction(DB_STORE, 'readwrite');
-      for (const record of records) tx.objectStore(DB_STORE).put(record);
-      tx.oncomplete = resolve;
-      tx.onerror = resolve;
-      tx.onabort = resolve;
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+      try {
+        for (const record of records) tx.objectStore(DB_STORE).put(record);
+      } catch {
+        resolve(false);
+      }
     });
+    if (!copied) return false;
   }
   try { indexedDB.deleteDatabase(OLD_DB_NAME); } catch { /* it stays, and is harmless */ }
+  return true;
 }
 
 function runTx(mode, fn) {
@@ -638,8 +651,15 @@ function runTx(mode, fn) {
   }));
 }
 
+/** The torrents remembered, or null when they could not be read: that is no proof there are none. */
 async function dbAll() {
-  try { return (await runTx('readonly', (store) => store.getAll())) || []; } catch { return []; }
+  try {
+    return (await runTx('readonly', (store) => store.getAll())) || [];
+  } catch {
+    // Without OPFS there are no downloaded pieces to worry about, and nothing to say.
+    if (opfsOk) toast('Your list of torrents could not be read from this browser\'s storage. What you downloaded was left alone: close this app\'s other tabs, then reload this page.', { error: true, timeout: 12000 });
+    return null;
+  }
 }
 
 async function dbPut(record) {
@@ -668,10 +688,10 @@ async function opfsHome() {
 /**
  * Remove OPFS directories that belong to no remembered torrent (closed seeds, failed removals).
  * Directories of torrents currently in the client are never touched, so a torrent added or seeded
- * while this runs keeps its data.
+ * while this runs keeps its data. A list that could not be read (null) makes nothing an orphan.
  */
 async function cleanOrphanStores(records) {
-  if (!opfsOk) return;
+  if (!opfsOk || !records) return;
   try {
     const root = await navigator.storage.getDirectory();
     const home = await opfsHome();
@@ -5105,8 +5125,8 @@ async function promote() {
   const seeds = handedOver?.seeds || [];
   handedOver = null;
   // What other copies ask meanwhile waits for the torrents to be back: a pause names one of them.
-  restored = dbAll().catch(() => []).then(async (records) => {
-    await restoreTorrents(records.sort((a, b) => a.addedAt - b.addedAt));
+  restored = dbAll().then(async (records) => {
+    await restoreTorrents((records || []).sort((a, b) => a.addedAt - b.addedAt));
     for (const message of seeds) if (!follower) await runCall(message).catch(() => {});
   });
   await restored;
@@ -7002,11 +7022,11 @@ const started = (async function start() {
     opfsOk = await probeOpfs();
     if (!opfsOk) console.warn('OPFS unavailable: pieces are kept in memory for this session');
     const records = await dbAll();
-    records.sort((a, b) => a.addedAt - b.addedAt);
+    records?.sort((a, b) => a.addedAt - b.addedAt);
     await cleanOrphanStoresIfAlone(records);
     // A restored cloud transfer polls its service with the key: read first.
     await cloudKeysReady;
-    return records;
+    return records || [];
   })();
   const [records] = await Promise.all([storageReady, saver.init()]);
 
