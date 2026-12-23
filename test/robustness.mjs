@@ -269,6 +269,32 @@ await check('a cloud service cannot put a script in a link', async (open) => {
   assert.deepEqual(links.stored, ['', ''], 'nor from what an earlier version stored');
 });
 
+await check('a file the service gave no link for is listed, and asked for again', async (open) => {
+  const json = (body) => (req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'success', data: body }));
+  answers.set('/v4.1/magnet/status', json({ magnets: [{ id: 1, filename: 'release', size: 20, statusCode: 4, status: 'Ready' }] }));
+  answers.set('/v4/magnet/files', json({ magnets: [{ id: 1, files: [{ n: 'one.mp4', s: 10, l: 'one' }, { n: 'two.mp4', s: 10, l: 'two' }] }] }));
+  let given = ['one'];
+  answers.set('/v4/link/unlock', (req, res) => {
+    const link = new URL(req.url, site.url).searchParams.get('link');
+    json(given.includes(link) ? { link: `https://files.example/${link}.mp4` } : { link: '' })(req, res);
+  });
+  const { page } = await open();
+  const look = () => page.evaluate(async (base) => {
+    const { alldebrid } = window.__swarmdeck.CLOUD_PROVIDERS;
+    const ctx = { base, key: 'k', json: async (url) => (await fetch(url)).json() };
+    return alldebrid.status(ctx, 1).then(({ files }) => files.map((f) => [f.name, f.url, f.error]), (err) => ({ message: err.message, again: err.transient }));
+  }, site.url.replace(/\/$/, ''));
+  assert.deepEqual(await look(), [
+    ['one.mp4', 'https://files.example/one.mp4', undefined],
+    ['two.mp4', '', 'the service gave no link for it'],
+  ]);
+  given = ['one', 'two'];
+  assert.deepEqual((await look()).map((f) => f[1]), ['https://files.example/one.mp4', 'https://files.example/two.mp4'], 'the next look finds it');
+  given = [];
+  await page.evaluate(() => window.__swarmdeck.CLOUD_PROVIDERS.alldebrid.links.clear());
+  assert.deepEqual(await look(), { message: 'the service gave no link for it', again: true }, 'and none at all does not end the card');
+});
+
 await check('a maintenance page is not taken for a key accepted, nor for an empty account', async (open) => {
   let body = '<html><body><h1>Down for maintenance</h1></body></html>';
   answers.set('/v1/api/user/me', (req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(body));

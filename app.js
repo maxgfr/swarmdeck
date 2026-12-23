@@ -1455,7 +1455,10 @@ function webLink(url) {
 async function withLinks(files, linkFor) {
   const settled = await Promise.allSettled(files.map(async (f, i) => {
     const url = await linkFor(i);
-    if (url && !webLink(url)) throw new Error('the service gave an address that is not a web link');
+    // An answer without a link is a file without one, not a file there is nothing to say of: it stays
+    // in the list, and is asked for again.
+    if (!url) throw Object.assign(new Error('the service gave no link for it'), { transient: true });
+    if (!webLink(url)) throw new Error('the service gave an address that is not a web link');
     return url;
   }));
   if (files.length && settled.every((s) => s.status === 'rejected')) throw settled[0].reason;
