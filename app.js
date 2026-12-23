@@ -2978,10 +2978,10 @@ async function seedRemoteUrl(url) {
   const res = await fetch(proxied(url));
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
   const blob = await res.blob();
-  let name = decodeURIComponent(new URL(url).pathname.split('/').pop() || '') || 'file';
+  let name = safeDecode(new URL(url).pathname.split('/').pop() || '') || 'file';
   const cd = res.headers.get('Content-Disposition');
   const m = cd && cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
-  if (m) name = decodeURIComponent(m[1]);
+  if (m) name = safeDecode(m[1]);
   return shareOrMake([new File([blob], name, { type: blob.type })]);
 }
 

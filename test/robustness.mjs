@@ -209,6 +209,16 @@ await check('a metadata cache that never answers leaves the turn to the next one
   assert.deepEqual(found, { size: buf.length, attempts: ['no answer in time', 'ok'] });
 });
 
+await check('a remote file whose name has a bare % can be shared', async (open) => {
+  answers.set('/100%.bin', (req, res) => res.writeHead(200).end('a hundred per cent'));
+  const { page } = await open();
+  await page.click('#tab-btn-seed');
+  await page.fill('#seed-url-input', `${site.url}100%.bin`);
+  await page.press('#seed-url-input', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.torrent .name') || document.querySelector('#toasts .error'), null, { timeout: 15000 });
+  assert.deepEqual(await names(page), ['100%.bin']);
+});
+
 /* ---------- a deploy ---------- */
 
 await check('a file changed by a deploy is not taken from the HTTP cache', async (open) => {
