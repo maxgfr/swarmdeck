@@ -68,9 +68,12 @@ export const saver = {
     return saveViaBlob(item);
   },
 
-  /** Whether this browser can play a file of a torrent: it takes the service worker. */
+  /**
+   * Whether this page can play a file of a torrent: its player reads through the service worker.
+   * After a hard reload (Shift+Reload) the worker is active, and the page goes past it.
+   */
   canPlay() {
-    return Boolean(registration?.active);
+    return Boolean(registration?.active && navigator.serviceWorker.controller);
   },
 
   /**

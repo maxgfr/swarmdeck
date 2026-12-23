@@ -433,6 +433,17 @@ await check('a file plays while it downloads, and a seek reads from there', asyn
   assert.equal(await play.isVisible(), false, 'the player took the place of the button');
 });
 
+await check('a page the worker does not serve offers no Play button', async (open) => {
+  const { page } = await open();
+  if (!(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller)))) return; // no worker in this browser build
+  // What a hard reload (Shift+Reload) leaves: the worker is active, and this page goes past it.
+  await page.evaluate(() => Object.defineProperty(navigator.serviceWorker, 'controller', { value: null, configurable: true }));
+  const { buf } = makeTorrent(Buffer.alloc(40000, 1), { name: 'clip.mp4', urlList: [`${site.url}none.mp4`] });
+  await page.setInputFiles('#torrent-file-input', { name: 'clip.torrent', mimeType: 'application/x-bittorrent', buffer: buf });
+  await page.getByRole('button', { name: 'Save clip.mp4' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Play clip.mp4' }).count(), 0);
+});
+
 /* ---------- settings ---------- */
 
 await check('settings that could not be stored are not said to be saved', async (open) => {
