@@ -1485,13 +1485,22 @@ function pacer(gap, inFlight) {
   });
 }
 
+/** The link a service (or a proxy in front of it) gave, when it is one to follow: http or https, never javascript: or data:. */
+function webLink(url) {
+  try { return /^https?:$/.test(new URL(url).protocol) ? url : ''; } catch { return ''; }
+}
+
 /**
  * Each file's download link, asked for on its own: a file the service refuses for now keeps its
  * place with the reason instead of a link (asked for again on the next look), and the others keep
  * theirs. Only when not one came is it the call that failed, and its error is the answer.
  */
 async function withLinks(files, linkFor) {
-  const settled = await Promise.allSettled(files.map((f, i) => linkFor(i)));
+  const settled = await Promise.allSettled(files.map(async (f, i) => {
+    const url = await linkFor(i);
+    if (url && !webLink(url)) throw new Error('the service gave an address that is not a web link');
+    return url;
+  }));
   if (files.length && settled.every((s) => s.status === 'rejected')) throw settled[0].reason;
   return files.map((f, i) => (settled[i].status === 'fulfilled'
     ? { ...f, url: settled[i].value }
@@ -1891,7 +1900,7 @@ const CLOUD_PROVIDERS = {
     // The unrestricted link needs no key of its own, which is what makes it
     // something a <video> or a download can follow.
     fileLink(ctx, id, file) {
-      return (file && file.url) || '';
+      return webLink(file && file.url);
     },
     zipLink: false,
   },
@@ -2001,7 +2010,7 @@ const CLOUD_PROVIDERS = {
     },
 
     fileLink(ctx, id, file) {
-      return (file && file.url) || '';
+      return webLink(file && file.url);
     },
     zipLink: false,
   },

@@ -159,6 +159,36 @@ await check('the list of Phone Torrent stays until it has been copied', async (o
   assert.deepEqual(await names(page), ['remembered'], 'copied at the next start');
 });
 
+/* ---------- what a service answers ---------- */
+
+await check('a cloud service cannot put a script in a link', async (open) => {
+  const json = (body) => (req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'success', data: body }));
+  const magnet = { id: 1, filename: 'release', size: 20, statusCode: 4, status: 'Ready' };
+  answers.set('/v4/user', json({ user: { username: 'someone' } }));
+  answers.set('/v4.1/magnet/status', json({ magnets: [magnet] }));
+  answers.set('/v4/magnet/files', json({ magnets: [{ id: 1, files: [{ n: 'good.mp4', s: 10, l: 'good' }, { n: 'bad.mp4', s: 10, l: 'bad' }] }] }));
+  answers.set('/v4/link/unlock', (req, res) => {
+    const link = new URL(req.url, site.url).searchParams.get('link') === 'good' ? 'https://files.example/good.mp4' : 'javascript:document.title="taken"';
+    json({ link })(req, res);
+  });
+  const { page } = await open();
+  const links = await page.evaluate(async (base) => {
+    const { alldebrid, realdebrid } = window.__swarmdeck.CLOUD_PROVIDERS;
+    const ctx = { base, key: 'k', json: async (url) => (await fetch(url)).json() };
+    const { files } = await alldebrid.status(ctx, 1);
+    const stored = { url: 'javascript:1' };
+    return {
+      files: files.map((f) => ({ name: f.name, href: alldebrid.fileLink(ctx, 1, f), error: f.error })),
+      stored: [alldebrid.fileLink(ctx, 1, stored), realdebrid.fileLink(ctx, 1, stored)],
+    };
+  }, site.url.replace(/\/$/, ''));
+  assert.deepEqual(links.files, [
+    { name: 'good.mp4', href: 'https://files.example/good.mp4', error: undefined },
+    { name: 'bad.mp4', href: '', error: 'the service gave an address that is not a web link' },
+  ]);
+  assert.deepEqual(links.stored, ['', ''], 'nor from what an earlier version stored');
+});
+
 /* ---------- a deploy ---------- */
 
 await check('a file changed by a deploy is not taken from the HTTP cache', async (open) => {
