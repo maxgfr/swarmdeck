@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { startServer } from './serve.mjs';
+import { makeTorrent } from './torrents.mjs';
 
 const BROWSER = process.env.BROWSER === 'webkit' ? 'webkit' : 'chromium';
 const WATCHDOG_MS = 4 * 60 * 1000;
@@ -187,6 +188,25 @@ await check('a cloud service cannot put a script in a link', async (open) => {
     { name: 'bad.mp4', href: '', error: 'the service gave an address that is not a web link' },
   ]);
   assert.deepEqual(links.stored, ['', ''], 'nor from what an earlier version stored');
+});
+
+await check('a metadata cache that never answers leaves the turn to the next one', async (open) => {
+  const { buf, infoHash } = makeTorrent(Buffer.from('some bytes'), { name: 'found.bin' });
+  answers.set('/silent', () => {});
+  answers.set('/cache', (req, res) => res.writeHead(200).end(buf));
+  const { page } = await open({
+    settings: { ...QUIET, metadataSources: [`${site.url}silent?{infohash}`, `${site.url}cache?{infohash}`] },
+    // The wait is shortened here; without one there is nothing to shorten.
+    init: () => { const real = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => real(Math.min(ms, 300)); },
+  });
+  const found = await page.evaluate((hash) => {
+    const attempts = [];
+    return Promise.race([
+      window.__swarmdeck.fetchMetadataFallback(hash, (url, err) => attempts.push(err ? err.message : 'ok')).then((bytes) => ({ size: bytes?.length, attempts })),
+      new Promise((resolve) => setTimeout(() => resolve({ waited: true, attempts }), 5000)),
+    ]);
+  }, infoHash);
+  assert.deepEqual(found, { size: buf.length, attempts: ['no answer in time', 'ok'] });
 });
 
 /* ---------- a deploy ---------- */

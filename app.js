@@ -1244,19 +1244,22 @@ async function verifyTorrentBytes(bytes, expectedInfoHash) {
   return bytes;
 }
 
+/** How long one metadata cache may take, answer and file together, before the next one is asked. */
+const METADATA_TIMEOUT_MS = 20000;
+
 /** Fetch the .torrent for an info hash from the configured caches; resolves with verified bytes or null. */
 async function fetchMetadataFallback(infoHash, onAttempt = () => {}) {
   for (const template of settings.metadataSources || []) {
     const url = template.replace(/\{infohash\}/gi, (m) => (m === m.toUpperCase() ? infoHash.toUpperCase() : infoHash));
     try {
-      const res = await fetch(proxied(url), { cache: 'no-store' });
+      const res = await fetch(proxied(url), { cache: 'no-store', signal: AbortSignal.timeout(METADATA_TIMEOUT_MS) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       await verifyTorrentBytes(bytes, infoHash);
       onAttempt(url, null);
       return bytes;
     } catch (err) {
-      onAttempt(url, err instanceof TypeError ? unreachable() : err);
+      onAttempt(url, err instanceof TypeError ? unreachable() : err.name === 'TimeoutError' ? new Error('no answer in time') : err);
     }
   }
   return null;
