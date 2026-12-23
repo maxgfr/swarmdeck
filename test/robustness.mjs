@@ -219,6 +219,31 @@ await check('a remote file whose name has a bare % can be shared', async (open) 
   assert.deepEqual(await names(page), ['100%.bin']);
 });
 
+/* ---------- the first visit ---------- */
+
+await check('the code that seals keys is only fetched for someone who has one', async (open) => {
+  // Without the service worker, which keeps every file for later: what the page itself asks for.
+  const { context, page } = await open({ context: { serviceWorkers: 'block' } });
+  const asked = [];
+  context.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  const sealing = '/vendor/llm-connect-sealed-store.js';
+  await page.reload();
+  await ready(page);
+  assert.ok(asked.includes('/app.js'), 'the requests are seen');
+  assert.equal(asked.includes(sealing), false, 'not fetched when there is no key');
+
+  await page.click('#settings-btn');
+  await page.selectOption('#cloud-provider', 'torbox');
+  await page.fill('#cloud-key', 'a-key-of-nobody');
+  await page.click('#settings-dialog button[value="save"]');
+  await page.waitForFunction(() => localStorage.getItem('swarmdeck:keys-written'), null, { timeout: 15000 });
+  assert.ok(asked.includes(sealing), 'fetched to seal one');
+  await page.reload();
+  await ready(page);
+  await page.click('#settings-btn');
+  assert.equal(await page.inputValue('#cloud-key'), 'a-key-of-nobody', 'and to read it at the next visit');
+});
+
 /* ---------- a deploy ---------- */
 
 await check('a file changed by a deploy is not taken from the HTTP cache', async (open) => {
