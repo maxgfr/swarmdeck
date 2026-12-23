@@ -1375,7 +1375,14 @@ async function cloudJson(url, opts) {
   const { res, relayed } = await cloudFetch(url, opts);
   const text = await res.text();
   let json = null;
-  try { json = JSON.parse(text); } catch { /* an error page, not JSON */ }
+  let parsed = true;
+  try { json = JSON.parse(text); } catch { parsed = false; /* an error page, not JSON */ }
+  // "200 OK" over a page of HTML: a maintenance notice, a sign-in page of the network, or an address
+  // that is no API. Taken for an answer it would be one that says nothing, and nothing looks like a key
+  // accepted or an account with no transfers. (No body at all is an answer: Real-Debrid's 204s.)
+  if (res.ok && !parsed && text.trim()) {
+    throw Object.assign(new Error(`${hostOf(url)} answered with something else than its API: it may be down for maintenance, or the address in Settings → Cloud fetch is not the right one`), { status: 0, transient: true, code: '' });
+  }
   // Each service says "no" in its own dialect: TorBox with success:false, put.io
   // with status ERROR, AllDebrid with status error and an {error:{message}}. A
   // Real-Debrid torrent whose own status is "error" is an answer, not a failed call.
@@ -6504,7 +6511,9 @@ els.cloudTestBtn.addEventListener('click', async () => {
       viaProxy: els.cloudProxyToggle.checked,
     });
     const who = await ctx.api.check(ctx);
-    els.cloudInfo.textContent = `Key accepted${who ? ` (${who})` : ''}. Save to keep it.`;
+    // Every one of them names the account; an answer that does not is no proof of the key.
+    if (!who) throw new Error(`${ctx.api.label} did not say whose key this is`);
+    els.cloudInfo.textContent = `Key accepted (${who}). Save to keep it.`;
   } catch (err) {
     // Only an answer says anything of the key: a call that got none (the address, the network, a
     // browser refusing it) did not ask.

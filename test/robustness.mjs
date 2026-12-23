@@ -269,6 +269,33 @@ await check('a cloud service cannot put a script in a link', async (open) => {
   assert.deepEqual(links.stored, ['', ''], 'nor from what an earlier version stored');
 });
 
+await check('a maintenance page is not taken for a key accepted, nor for an empty account', async (open) => {
+  let body = '<html><body><h1>Down for maintenance</h1></body></html>';
+  answers.set('/v1/api/user/me', (req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(body));
+  answers.set('/v1/api/torrents/mylist', (req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(body));
+  const { page } = await open();
+  await page.click('#settings-btn');
+  await page.selectOption('#cloud-provider', 'torbox');
+  await page.fill('#cloud-key', 'a-key-of-nobody');
+  await page.evaluate((url) => { document.querySelector('#cloud-base').value = url; }, site.url.replace(/\/$/, ''));
+  const test = async () => {
+    await page.click('#cloud-test-btn');
+    await page.waitForFunction(() => !document.querySelector('#cloud-test-btn').disabled, null, { timeout: 15000 });
+    return page.textContent('#cloud-info');
+  };
+  assert.match(await test(), /^Could not check the key: .*something else than its API/);
+  const listed = await page.evaluate((base) => {
+    const { cloudCtx, CLOUD_PROVIDERS } = window.__swarmdeck;
+    const ctx = cloudCtx({ provider: 'torbox', base, key: 'k' });
+    return CLOUD_PROVIDERS.torbox.list(ctx).then((rows) => rows.length, (err) => ({ again: err.transient }));
+  }, site.url.replace(/\/$/, ''));
+  assert.deepEqual(listed, { again: true }, 'the library is asked for again, not shown empty');
+  body = '{"success":true,"data":null}';
+  assert.match(await test(), /^Could not check the key: .*did not say whose key/, 'nor an answer that names no account');
+  body = '{"success":true,"data":{"email":"someone@example.com"}}';
+  assert.match(await test(), /^Key accepted \(someone@example\.com\)/);
+});
+
 await check('a metadata cache that never answers leaves the turn to the next one', async (open) => {
   const { buf, infoHash } = makeTorrent(Buffer.from('some bytes'), { name: 'found.bin' });
   answers.set('/silent', () => {});
