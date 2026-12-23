@@ -6,7 +6,7 @@ import { parseMagnet, createTorrent, ruleFor, ruleProblems, relativePath, withPa
 import { grabEntries, filesFromEntries, droppedText, draggingFiles } from './lib/drop.js';
 import { canPickFolder, pickFolder, existing, writeToFolder } from './lib/folder-save.js';
 import { hashPieces } from './lib/torrent-hash.js';
-import { OPFS_HOME, STORE_DIR_RE, adoptRootStores } from './lib/opfs-home.js';
+import { OPFS_HOME, STORE_DIR_RE, adoptRootStores, dropRootStores, storeHashes, unclaimedStores } from './lib/opfs-home.js';
 import { openSecrets } from './lib/secrets.js';
 import { hasKeys, keysOf, sameKeys, wantsTurnCredential, withKeys, withoutKeys } from './lib/cloud-keys.js';
 import { createOptionsUI, creationOptions, normalizeCreate } from './lib/create-options.js';
@@ -695,8 +695,9 @@ async function cleanOrphanStores(records) {
   try {
     const root = await navigator.storage.getDirectory();
     const home = await opfsHome();
-    const known = new Set(records.map((r) => String(r.infoHash).slice(0, 8)));
-    // What an earlier version kept at the root comes into the app's own directory first.
+    const known = storeHashes(records);
+    // What an earlier version kept at the root comes into the app's own directory first. Only there is
+    // anything deleted: at the root, a store no torrent of the list owns may be another site's.
     await adoptRootStores(root, home, known);
     for await (const name of home.keys()) {
       const m = name.match(STORE_DIR_RE);
@@ -6426,11 +6427,28 @@ async function openSettings() {
       const kept = navigator.storage.persisted ? await navigator.storage.persisted().catch(() => null) : null;
       // The browser counts the whole origin: every project page of maxgfr.github.io shares it.
       els.storageInfo.textContent = `Downloaded pieces are kept in the browser's private storage so you can reload the page without losing progress. This site's storage, shared with the other pages of ${location.host}, is using ${formatBytes(est.usage)} of ${formatBytes(est.quota)} available.`
+        + (await unclaimedNote())
         + (kept === true ? ' The browser keeps it until you delete it.' : kept === false ? ' The browser may clear it when the device runs low on space.' : '');
     } catch { /* keep default text */ }
   }
   els.settingsDialog.returnValue = '';
   els.settingsDialog.showModal();
+}
+
+/**
+ * What is left at the origin's root that looks like downloads of an earlier version, whose torrents are
+ * no longer listed. Another page of the origin may have made it: it is named, never deleted.
+ */
+async function unclaimedNote() {
+  try {
+    const records = await runTx('readonly', (store) => store.getAll());
+    const names = await unclaimedStores(await navigator.storage.getDirectory(), storeHashes(records));
+    if (!names.length) return '';
+    const shown = names.slice(0, 3).map((n) => `"${n}"`).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
+    return ` It holds ${names.length === 1 ? 'a folder' : 'folders'} this app cannot tell for its own, and so never deletes: ${shown}. An earlier version of this app may have left ${names.length === 1 ? 'it' : 'them'}, or another page of ${location.host}. Clearing this site's data in the browser frees that space, along with everything all these pages keep, your torrents here included.`;
+  } catch {
+    return '';
+  }
 }
 
 els.settingsBtn.addEventListener('click', () => openSettings());
@@ -6726,6 +6744,8 @@ async function deleteEverything() {
   clearing = true;
   clearedAt = Date.now();
   try {
+    // Which stores are ours at the origin's root, only the list tells: read before it is emptied.
+    const remembered = storeHashes((await dbAll()) || []);
     await dbClear();
     // Taken over meanwhile (this copy was stopped by the question, or frozen): the copy that leads now
     // has the torrents, and deletes them.
@@ -6739,7 +6759,7 @@ async function deleteEverything() {
       removeView(torrent);
       await removeFromClient(torrent);
     }
-    await deleteStoreDirs();
+    await deleteStoreDirs(remembered);
   } finally {
     clearing = false;
   }
@@ -6747,7 +6767,7 @@ async function deleteEverything() {
   updateWakeLock();
 }
 
-async function deleteStoreDirs() {
+async function deleteStoreDirs(remembered) {
   // Only touch our own directories: on *.github.io every project page shares one origin. A copy that
   // lost the lead meanwhile (frozen, then taken over) leaves them to the one that runs the torrents now.
   try {
@@ -6757,8 +6777,8 @@ async function deleteStoreDirs() {
       if (follower) break;
       await home.removeEntry(name, { recursive: true }).catch(() => {});
     }
-    // And any an earlier version left at the root, when it was not moved in yet.
-    if (!follower) await adoptRootStores(await navigator.storage.getDirectory(), home, new Set());
+    // And those of the same torrents an earlier version left at the root, when they were not moved in yet.
+    if (!follower) await dropRootStores(await navigator.storage.getDirectory(), remembered);
   } catch { /* OPFS unavailable */ }
 }
 

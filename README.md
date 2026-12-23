@@ -536,7 +536,7 @@ npm run lint          # undefined and unused symbols, across the app, the server
 npm test              # the app, in a real browser
 npm run test:server   # the server, against a real peer
 npm run test:robustness # the quick part of it: storages, caches and services that fail
-npm run test:unit     # the .torrent workshop, the list's rules, drops and folder saves, no browser
+npm run test:unit     # the .torrent workshop, the list's rules, drops, folder saves and storage, no browser
 npm run test:cli      # the command line and the MCP server on .torrent files, no server
 npm run smoke:archive # the local server against archive.org, for real; not in CI
 ```
@@ -572,6 +572,9 @@ and a stream that comes up short refused without leaving a file cut short behind
 Phone Torrent (in `test/e2e.mjs`): an origin prepared as the old version left it — its settings, the
 list's layout, a paused torrent in its database, a share in its inbox — opened by Swarmdeck, which
 moves all of it to the new names, removes the old ones, and finds it all again after a reload.
+
+`test/storage.mjs` is what the app may delete in a storage it shares with every page of its origin: at
+the root of OPFS, only the store of a torrent its own list remembers.
 
 `test/robustness.mjs` runs first: a storage, a cache or a cloud service that answers wrongly or not at
 all, and a deploy under an open app. No torrent moves in it, so it takes seconds.
@@ -768,7 +771,7 @@ require it.
 | `lib/torrent-list.js` | the list: search, filters, order, selection ranges, and its rows on the page |
 | `lib/drop.js` | what is dropped: folders read all the way down, and text |
 | `lib/folder-save.js` | a torrent's files written into a folder of the computer |
-| `lib/opfs-home.js` | the pieces kept in OPFS under `swarmdeck/`, never at the root the origin's other sites share |
+| `lib/opfs-home.js` | the pieces kept in OPFS under `swarmdeck/`; at the root the origin's other sites share, only what the app's own list remembers is touched |
 | `lib/secrets.js`, `lib/cloud-keys.js` | the cloud keys and TURN credentials taken out of the settings and sealed at rest (llm-connect's sealedStore, vendored in `vendor/`) |
 | `sw.js` | turns that stream into a download, and receives Web Share Target posts |
 | `server/` | the real BitTorrent client, its API and its Dockerfile |

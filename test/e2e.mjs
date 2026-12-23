@@ -1655,7 +1655,7 @@ try {
           await w.close();
         };
         await write(await root.getDirectoryHandle(`kept-at-the-root - ${kept.slice(0, 8)}`, { create: true }), '0', 'piece 0');
-        await write(await root.getDirectoryHandle('orphan - 66666666', { create: true }), '0', 'gone');
+        await write(await root.getDirectoryHandle('orphan - 66666666', { create: true }), '0', 'whose?');
         await write(await root.getDirectoryHandle('recordings', { create: true }), 'take-1.webm', 'another site');
         await root.getDirectoryHandle('chunks', { create: true });
         return true;
@@ -1674,10 +1674,10 @@ try {
         const piece = await (await (await (await home.getDirectoryHandle('kept-at-the-root - 99999999')).getFileHandle('0')).getFile()).text();
         return { root: await names(root), home: await names(home), piece };
       });
-      assert.deepEqual(after.root.filter((n) => !n.startsWith('.')), ['chunks', 'recordings', 'swarmdeck'], `only the stores left the root (found: ${after.root})`);
-      assert.deepEqual(after.home, ['kept-at-the-root - 99999999'], 'the remembered torrent\'s store moved in, the orphan dropped');
+      assert.deepEqual(after.root.filter((n) => !n.startsWith('.')), ['chunks', 'orphan - 66666666', 'recordings', 'swarmdeck'], `only the remembered torrent's store left the root (found: ${after.root})`);
+      assert.deepEqual(after.home, ['kept-at-the-root - 99999999'], 'the remembered torrent\'s store moved in, and no other');
       assert.equal(after.piece, 'piece 0', 'with its pieces');
-      log('OPFS: an earlier version\'s stores moved from the root into swarmdeck/, other sites\' directories untouched');
+      log('OPFS: a remembered torrent\'s store moved from the root into swarmdeck/, every other directory untouched');
     } else {
       log('OPFS: not writable from a page in this browser build, the move into swarmdeck/ is checked by the unit tests');
     }

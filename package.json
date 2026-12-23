@@ -17,7 +17,7 @@
     "test": "node test/robustness.mjs && node test/e2e.mjs",
     "lint": "eslint app.js saver.js lib/*.js sw.js proxy/cloudflare-worker.js server/app.mjs cloudflare/worker.js cli/*.mjs mcp/*.mjs test/*.mjs",
     "test:server": "node test/server.mjs",
-    "test:unit": "node test/meta.mjs",
+    "test:unit": "node test/meta.mjs && node test/storage.mjs",
     "test:cli": "node test/cli.mjs",
     "test:robustness": "node test/robustness.mjs",
     "smoke:archive": "node test/archive-smoke.mjs",

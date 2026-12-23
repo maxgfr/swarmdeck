@@ -143,6 +143,33 @@ await check('a list of torrents that cannot be read deletes no download', async 
   assert.deepEqual(await stores(page), ['remembered - 99999999'], 'with its pieces');
 });
 
+await check('a directory of another page of the origin is never deleted, whatever it looks like', async (open) => {
+  const { page, prepared } = await open({
+    // Named and filled as a torrent's store is, at the root every page of the origin shares.
+    prepare: `(async () => {
+      try {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Other app - deadbeef', { create: true });
+        const w = await (await dir.getFileHandle('0', { create: true })).createWritable();
+        await w.write('theirs');
+        await w.close();
+        return true;
+      } catch {
+        return false;
+      }
+    })()`,
+  });
+  if (!prepared) return; // no OPFS writes from a page in this browser build
+  const theirs = () => page.evaluate(async () => (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Other app - deadbeef')).getFileHandle('0')).getFile()).text());
+  assert.equal(await theirs(), 'theirs', 'after a start with an empty list');
+  await page.click('#settings-btn');
+  await page.waitForFunction(() => document.querySelector('#storage-info').textContent.includes('"Other app - deadbeef"'), null, { timeout: 15000 });
+  await page.click('#mode-expert');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#clear-storage-btn');
+  await page.waitForFunction(() => /data deleted/.test(document.querySelector('#toasts').textContent), null, { timeout: 15000 });
+  assert.equal(await theirs(), 'theirs', 'after Delete all');
+});
+
 await check('the list of Phone Torrent stays until it has been copied', async (open) => {
   const { page } = await open({
     prepare: `(${rememberOne})('phone-torrent')`,
