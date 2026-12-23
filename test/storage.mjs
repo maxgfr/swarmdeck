@@ -1,7 +1,7 @@
 /* What the app keeps in the browser — the pieces in OPFS, the list of torrents in IndexedDB — without a
  * browser: what it may delete there, and what a start that is interrupted or refused leaves behind.
  *
- * Every page of maxgfr.github.io shares this storage. Every check runs, and the names of the ones that
+ * On a github.io address other sites share this storage. Every check runs, and the names of the ones that
  * failed are printed at the end.
  */
 import assert from 'node:assert/strict';

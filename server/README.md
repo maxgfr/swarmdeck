@@ -151,7 +151,7 @@ and the server starts with no transfers.
 | `HOST` | `0.0.0.0`; `127.0.0.1` with `--local` | the address it listens on |
 | `SWARMDECK_LOCAL` | *(none)* | `1` does what `--local` does |
 | `AUTH_TOKEN` | *(none)* | set it whenever the server is not alone on your machine |
-| `ALLOWED_ORIGINS` | *(none)* | comma-separated origins allowed to call the API from a browser, such as `https://<user>.github.io` (a page's address is cut down to its origin, and the log lists what was taken); none means only the page this server serves, `*` means any |
+| `ALLOWED_ORIGINS` | *(none)* | comma-separated origins allowed to call the API from a browser, such as `https://swarmdeck.maxgfr.fr` (a page's address is cut down to its origin, and the log lists what was taken); none means only the page this server serves, `*` means any |
 | `ALLOWED_HOSTS` | *(none)* | with no `AUTH_TOKEN`, comma-separated host names the API answers at besides `localhost` and IP addresses, e.g. `nas.local` (written as the address bar shows it, `nas.local:8080`, it is the name alone that counts, and the log lists the names it took) |
 | `DOWNLOAD_DIR` | `downloads/` beside `server/`; `/data/downloads` in the image; `~/Downloads/Swarmdeck` with `--local` | where files land (never served as static files); a server that cannot write there says so and does not start |
 | `WEB_DIR` | the app | the static files served at `/` |

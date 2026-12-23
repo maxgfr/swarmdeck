@@ -7,7 +7,7 @@
  * in Settings → "CORS proxy" in the app.
  *
  * Deploy: npm i -g wrangler && cd proxy && wrangler deploy (wrangler.jsonc beside this file names it)
- * Then set ALLOWED_ORIGINS (comma separated), e.g. https://<user>.github.io — the app's address,
+ * Then set ALLOWED_ORIGINS (comma separated), e.g. https://swarmdeck.maxgfr.fr — the app's address,
  * path and all, is taken as its origin — with `wrangler secret put ALLOWED_ORIGINS` from the same
  * folder: it refuses every request until then.
  */

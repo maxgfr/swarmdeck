@@ -12,7 +12,7 @@
 # own server" and the key, and its address field can stay empty. The app
 # installed from GitHub Pages needs the tunnel's address typed into that field,
 # and the page's origin named in docker-compose.yml, with no path after it:
-# ALLOWED_ORIGINS: "https://<user>.github.io". Without it the browser refuses
+# ALLOWED_ORIGINS: "https://swarmdeck.maxgfr.fr". Without it the browser refuses
 # every answer, and the app can only say it could not reach the server.
 #
 # Read this before using it: a quick tunnel is a PUBLIC address. Anyone who has

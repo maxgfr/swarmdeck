@@ -16,7 +16,7 @@ else is optional and yours: nothing is enabled until you give it a key or an add
 
 | | what you need | private and `http(s)` trackers | best for |
 |---|---|---|---|
-| **1. The page alone** — [maxgfr.github.io/swarmdeck](https://maxgfr.github.io/swarmdeck/) | nothing | no — a browser cannot reach those swarms | torrents with WebRTC peers, and seeding from your phone or computer |
+| **1. The page alone** — [swarmdeck.maxgfr.fr](https://swarmdeck.maxgfr.fr/) | nothing | no — a browser cannot reach those swarms | torrents with WebRTC peers, and seeding from your phone or computer |
 | **2. Your own server** | one `docker compose up -d` on a machine you own | yes — a real client, TCP, UDP and DHT | everything, with the files staying on your disk |
 | **3. A quick deploy** | one click or one command: Render, Fly, or Cloudflare | yes | any device, from anywhere, with no machine at home |
 | **4. A cloud service** | a TorBox, put.io, Real‑Debrid or AllDebrid key | yes | no machine and no deploy at all |
@@ -427,7 +427,9 @@ address, not at a name such as `nas.local` or a tunnel's address: set a token (t
 the key), or list the name in `ALLOWED_HOSTS`.
 
 **The installed app cannot reach your own server** ("does not allow this page") while the page the
-server serves can: name the installed app's origin in `ALLOWED_ORIGINS`, e.g. `https://<user>.github.io`.
+server serves can: name the installed app's origin in `ALLOWED_ORIGINS`, e.g.
+`https://swarmdeck.maxgfr.fr`. The page used to be at `https://maxgfr.github.io`: a server or a CORS proxy
+that names only that origin needs the new one too.
 The server logs the origins it took when it starts. On the server's own page, "not answering" means
 just that: the server is stopped or out of reach.
 
@@ -513,10 +515,11 @@ Swarmdeck was called Phone Torrent.
   they are) and a share still waiting, from the old names to the new ones, then drops the old ones.
   Close every tab of the old version first: the two do not share the lead, and would run the same
   torrents side by side until the old one is closed.
-- **The page** is at `maxgfr.github.io/swarmdeck/`; `maxgfr.github.io/phone-torrent/` is gone, and links
-  shared with that address with it. An app installed from the old address goes on opening its last
-  cached copy: remove it, and install Swarmdeck from the new address. Both are on the same origin, so
-  the new page finds what the old one kept.
+- **The page** is at `swarmdeck.maxgfr.fr`. `maxgfr.github.io/swarmdeck/`, where it was before, leads
+  there; `maxgfr.github.io/phone-torrent/` is gone, and links shared with that address with it. An app
+  installed from an old address can go on opening its last cached copy: remove it, and install Swarmdeck
+  from the new address. A browser keeps the data of each address apart: `swarmdeck.maxgfr.fr/move.html`
+  copies what the old one kept.
 - **`docker compose`**: fetch `docker-compose.yml` again, then run `docker compose up -d
   --remove-orphans`. The service is called `swarmdeck` now and the old `phone-torrent` one goes; the
   downloads stay, in the same `downloads` volume. The image is `ghcr.io/maxgfr/swarmdeck`: the old
@@ -777,6 +780,7 @@ require it.
 | `lib/torrent-db.js` | the database of remembered torrents, and Phone Torrent's list copied into it whole or not at all |
 | `lib/secrets.js`, `lib/cloud-keys.js` | the cloud keys and TURN credentials taken out of the settings and sealed at rest (llm-connect's sealedStore, vendored in `vendor/`) |
 | `sw.js` | turns that stream into a download, and receives Web Share Target posts |
+| `move.html` | copies what the browser kept for the page's old address to its new one |
 | `server/` | the real BitTorrent client, its API and its Dockerfile |
 | `cli/` | the command line, and `core.mjs`, what it and the MCP server do |
 | `mcp/` | the MCP server, for an AI |

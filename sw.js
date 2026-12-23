@@ -141,6 +141,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(serve(id));
     return;
   }
+  // The page that copies the data of the old address is a page of its own: never answered with the app's.
+  if (url.pathname === scope + 'move.html') return;
   // Only the app shell is cached; everything else (tracker lists, remote files) goes straight to the network.
   if (event.request.method === 'GET' && (isShellRequest(url) || event.request.mode === 'navigate')) {
     event.respondWith(networkFirst(event.request));

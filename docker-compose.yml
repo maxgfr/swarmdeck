@@ -23,9 +23,9 @@ services:
       - "6882:6882/udp"
     environment:
       # Same-origin by default, because this container serves the app too: no
-      # other site the browser has open can call it. Name your GitHub Pages
-      # origin here only if you use the hosted page against this server.
-      # ALLOWED_ORIGINS: "https://<user>.github.io"
+      # other site the browser has open can call it. Name the hosted page's
+      # origin here only if you use that page against this server.
+      # ALLOWED_ORIGINS: "https://swarmdeck.maxgfr.fr"
       # Set this the moment the server is reachable from outside your network.
       # Until then the API answers only at localhost or an IP address; to reach
       # it by a name without a token, list the name in ALLOWED_HOSTS.

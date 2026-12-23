@@ -304,7 +304,7 @@ let settings = loadSettings();
 
 /*
  * The cloud services' API keys and the TURN servers' credentials. localStorage is readable by every
- * page of the origin (on maxgfr.github.io, every project page of the account), so they are never
+ * page of the origin (on a github.io address, every project page of the account), so they are never
  * written there: llm-connect's sealedStore keeps them encrypted (AES-GCM, under a non-extractable
  * key) in the swarmdeck-sealed database (lib/secrets.js), and they are put back into the settings in
  * memory once read — before anything that calls a service runs (cloudKeysReady), and before the
@@ -855,9 +855,8 @@ function formatSpeed(bytesPerSecond) {
 }
 
 /**
- * The origin is shared by every project page of maxgfr.github.io, and so is its storage quota: another
- * site can fill it. What could not be stored is said, once in a while, rather than lost on the next
- * reload without a word.
+ * The storage of the origin has a quota, and torrents can fill it. What could not be stored is said,
+ * once in a while, rather than lost on the next reload without a word.
  */
 let storageFullSaidAt = 0;
 function storageFull(what) {
@@ -6400,8 +6399,7 @@ async function openSettings() {
     try {
       const est = await navigator.storage.estimate();
       const kept = navigator.storage.persisted ? await navigator.storage.persisted().catch(() => null) : null;
-      // The browser counts the whole origin: every project page of maxgfr.github.io shares it.
-      els.storageInfo.textContent = `Downloaded pieces are kept in the browser's private storage so you can reload the page without losing progress. This site's storage, shared with the other pages of ${location.host}, is using ${formatBytes(est.usage)} of ${formatBytes(est.quota)} available.`
+      els.storageInfo.textContent = `Downloaded pieces are kept in the browser's private storage so you can reload the page without losing progress. This site's storage is using ${formatBytes(est.usage)} of ${formatBytes(est.quota)} available.`
         + (await unclaimedNote())
         + (kept === true ? ' The browser keeps it until you delete it.' : kept === false ? ' The browser may clear it when the device runs low on space.' : '');
     } catch { /* keep default text */ }

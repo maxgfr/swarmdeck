@@ -1625,7 +1625,7 @@ try {
 
   /* ---------- pieces at the OPFS root, as an earlier version left them: moved into swarmdeck/ ---------- */
   {
-    // Every project page of maxgfr.github.io shares the origin's OPFS root: the app keeps to its own
+    // On a github.io address every project page shares the origin's OPFS root: the app keeps to its own
     // directory, takes its old stores there, and leaves every other site's directories alone.
     const rootCtx = await context();
     const page = await rootCtx.newPage();
