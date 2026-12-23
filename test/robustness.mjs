@@ -388,6 +388,36 @@ await check('a private torrent without a tracker of its own is not announced to 
   assert.equal(await page.evaluate(() => window.__swarmdeck.client.torrents.length), 0, 'nothing is shared');
 });
 
+/* ---------- settings ---------- */
+
+await check('settings that could not be stored are not said to be saved', async (open) => {
+  const { page } = await open({
+    init: () => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if ((window.fullFor || []).includes(key)) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, key, value);
+      };
+    },
+  });
+  /** What the app says once Save is pressed, `change` made and those keys refused. */
+  const save = async (fullFor, change = '() => {}') => {
+    await page.evaluate((keys) => { window.fullFor = keys; document.querySelector('#toasts').textContent = ''; }, fullFor);
+    await page.click('#settings-btn');
+    await page.evaluate(`(${change})()`);
+    await page.click('#settings-dialog button[value="save"]');
+    await page.waitForSelector('#toasts .toast');
+    await page.waitForTimeout(300); // anything said after it
+    return page.$$eval('#toasts .toast', (els) => els.map((el) => el.textContent));
+  };
+  const debug = "() => { document.querySelector('#debug-toggle').checked = true; }";
+  const lost = ['Settings not saved: storage for this site is full or unavailable. They apply until this page reloads.'];
+  assert.deepEqual(await save(['swarmdeck:settings']), lost);
+  assert.deepEqual(await save(['swarmdeck:settings'], debug), lost, 'said again the next time, and no reload that would lose them');
+  assert.deepEqual(await save(['debug'], debug), ['Settings saved, except debug logging: storage for this site is full or unavailable.']);
+  assert.deepEqual(await save([]), ['Settings saved. Trackers apply to torrents added from now on.']);
+});
+
 /* ---------- fields and names ---------- */
 
 await check('no field zooms the page in on an iPhone, and what has no text has a name', async (open) => {

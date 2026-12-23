@@ -284,7 +284,8 @@ function loadSettings() {
   return defaults;
 }
 
-function saveSettings(next) {
+/** Whether they are stored. When not, it is said here, unless the caller says it (`quiet`). */
+function saveSettings(next, { quiet = false } = {}) {
   settings = next;
   // The keys go in the box, encrypted; what localStorage gets has none.
   const keys = keysOf(next);
@@ -294,7 +295,7 @@ function saveSettings(next) {
     return true;
   } catch {
     // They apply all the same, until the page reloads.
-    storageFull('these settings');
+    if (!quiet) storageFull('these settings');
     return false;
   }
 }
@@ -6618,7 +6619,7 @@ function cloudBaseProblem() {
 // Leaves without checking or saving anything, a field that cannot be saved included.
 $('button[value="cancel"]', els.settingsDialog).addEventListener('click', () => els.settingsDialog.close('cancel'));
 
-els.settingsDialog.addEventListener('close', () => {
+els.settingsDialog.addEventListener('close', async () => {
   els.settingsError.hidden = true;
   if (els.settingsDialog.returnValue !== 'save' || !checkedSettings) return;
   const { typed, trackers, rtcConfig, trackerListUrl } = checkedSettings;
@@ -6627,7 +6628,7 @@ els.settingsDialog.addEventListener('close', () => {
 
   const rtcChanged = JSON.stringify(rtcConfig) !== JSON.stringify(settings.rtcConfig || null);
   const listChanged = els.trackerListToggle.checked !== Boolean(settings.trackerList) || trackerListUrl !== settings.trackerListUrl;
-  saveSettings({
+  const saved = saveSettings({
     ...settings,
     trackers,
     rtcConfig,
@@ -6653,7 +6654,7 @@ els.settingsDialog.addEventListener('close', () => {
     dohResolver: els.dohSelect.value || DEFAULT_DOH,
     expert: Boolean(settings.expert),
     presets: presetsUI.value,
-  });
+  }, { quiet: true });
   applyTrackers();
   applySpeedLimits();
   updateWakeLock();
@@ -6663,12 +6664,21 @@ els.settingsDialog.addEventListener('close', () => {
   if (!follower) for (const view of views.values()) if (view.cloud && view.cloudRefused) startCloudPoll(view);
   if (listChanged) refreshTrackerList({ force: true });
 
+  // Never "saved" over a failure; and no reload for the debug switch below, which would lose them.
+  if (!saved) {
+    toast('Settings not saved: storage for this site is full or unavailable. They apply until this page reloads.', { error: true, timeout: 9000 });
+    return;
+  }
+
   const wantDebug = els.debugToggle.checked;
   if (wantDebug !== debugEnabled()) {
     try {
       if (wantDebug) localStorage.setItem('debug', DEBUG_NAMESPACES);
       else if (localStorage.getItem('debug') === DEBUG_NAMESPACES) localStorage.removeItem('debug');
-    } catch { /* ignore */ }
+    } catch {
+      toast('Settings saved, except debug logging: storage for this site is full or unavailable.', { error: true, timeout: 9000 });
+      return;
+    }
     // The torrents may run in another open copy, which reads this as it starts; and reloading this one
     // may hand them to a copy that started without it.
     if (otherCopies && (follower || followersNear())) {
@@ -6679,6 +6689,9 @@ els.settingsDialog.addEventListener('close', () => {
     setTimeout(() => location.reload(), 600);
     return;
   }
+
+  // The keys are written apart (storeKeys), which says so itself when they could not be.
+  if (!(await keysWriting)) return;
 
   // The WebRTC configuration is read as the app starts, by every open copy: the one that runs the
   // torrents may be another, and closing this one may hand them to a third.
