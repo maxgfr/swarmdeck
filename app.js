@@ -866,6 +866,14 @@ function storageFull(what) {
   toast(`Storage for this site is full or unavailable: ${what} will be lost on reload.`, { error: true, timeout: 9000 });
 }
 
+/**
+ * The accessible name of a button every row of a list has: what it says, and what it is for. A tooltip
+ * is no name: a screen reader going from button to button said "Save", "Save", "Save".
+ */
+function nameFor(button, what) {
+  button.setAttribute('aria-label', `${button.textContent.trim()} ${what}`);
+}
+
 function toast(message, { error = false, timeout = 4500 } = {}) {
   const el = document.createElement('div');
   el.className = `toast${error ? ' error' : ''}`;
@@ -2267,6 +2275,8 @@ function addCloudFiles(item, filesEl) {
       $('.cloud-file-actions', row).hidden = true;
       continue;
     }
+    for (const el of $$('.cloud-play, .cloud-save, .cloud-copy', row)) nameFor(el, file.name);
+    $('.cloud-link', row).setAttribute('aria-label', `Link to ${file.name}`);
     const save = $('.cloud-save', row);
     save.href = href;
     save.setAttribute('download', file.name);
@@ -2419,7 +2429,9 @@ function renderCloudLibrary() {
     }
     const { el } = row;
     const pct = Math.min(100, Math.round((item.progress || 0) * 100));
-    $('.cloud-item-name', el).textContent = item.name || `Transfer ${item.id}`;
+    const name = item.name || `Transfer ${item.id}`;
+    $('.cloud-item-name', el).textContent = name;
+    for (const button of $$('.cloud-item-files-btn, .cloud-item-delete', el)) nameFor(button, name);
     $('.cloud-item-meta', el).textContent = item.ready
       ? `${formatBytes(item.size)} · ready`
       : item.failed
@@ -3123,7 +3135,8 @@ function renderFiles(view) {
       selectionChanged(view);
     });
 
-    $('.save-btn', li).title = rel; // which file, for whoever hears a row of "Save"
+    $('.save-btn', li).title = rel;
+    nameFor($('.save-btn', li), rel);
     $('.save-btn', li).addEventListener('click', () => saveFile(torrent, file, li));
     list.appendChild(li);
     view.fileEls.push(li);
@@ -5359,6 +5372,7 @@ async function saveFile(torrent, file, li) {
   li.dataset.saving = '1';
   btn.disabled = true;
   btn.textContent = 'Saving…';
+  nameFor(btn, btn.title);
   try {
     await saver.save({ name: file.name, size: file.length, stream: () => file.stream() });
     toast(`Saved ${file.name}`);
@@ -5368,6 +5382,7 @@ async function saveFile(torrent, file, li) {
     delete li.dataset.saving;
     btn.disabled = false;
     btn.textContent = 'Save';
+    nameFor(btn, btn.title);
   }
 }
 

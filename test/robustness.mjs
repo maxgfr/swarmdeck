@@ -439,10 +439,27 @@ await check('no field zooms the page in on an iPhone, and what has no text has a
     return {
       small: [...document.querySelectorAll(typed)].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => el.id || el.outerHTML.slice(0, 80)),
       unnamed: [...document.querySelectorAll('dialog, [role="progressbar"]')].filter((el) => !named(el)).map((el) => el.id || el.className),
-      saves: [...document.querySelectorAll('.torrent .file .save-btn')].map((el) => el.title),
+      saves: [...document.querySelectorAll('.torrent .file .save-btn')].map(named),
     };
   });
-  assert.deepEqual(seen, { small: [], unnamed: [], saves: ['a.txt', 'b.txt'] });
+  assert.deepEqual(seen, { small: [], unnamed: [], saves: ['Save a.txt', 'Save b.txt'] });
+});
+
+await check('the buttons of the cloud library say which file they are for', async (open) => {
+  const json = (data) => (req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ success: true, data }));
+  answers.set('/v1/api/user/me', json({ email: 'someone@example.com' }));
+  answers.set('/v1/api/queued/getqueued', json([]));
+  answers.set('/v1/api/torrents/mylist', json([{ id: 1, name: 'release', size: 20, download_present: true, files: [{ id: 0, short_name: 'one.mp4', size: 10 }, { id: 1, short_name: 'two.mp4', size: 10 }] }]));
+  const { page } = await open({ settings: { ...QUIET, cloud: { provider: 'torbox', apiKey: 'k', apiBase: site.url.replace(/\/$/, '') } } });
+  await page.evaluate(() => window.__swarmdeck.refreshCloudLibrary());
+  await page.evaluate(() => document.querySelector('.cloud-item-files-btn').click());
+  await page.waitForSelector('.cloud-file', { state: 'attached' });
+  const named = await page.$$eval('.cloud-item button:not(.cloud-link-copy), .cloud-item a, .cloud-item input', (els) => els.map((el) => el.getAttribute('aria-label')));
+  assert.deepEqual(named, [
+    'Files release', 'Delete release',
+    'Play one.mp4', 'Save one.mp4', 'Link one.mp4', 'Link to one.mp4',
+    'Play two.mp4', 'Save two.mp4', 'Link two.mp4', 'Link to two.mp4',
+  ]);
 });
 
 /* ---------- a deploy ---------- */
