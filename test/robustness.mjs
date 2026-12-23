@@ -244,6 +244,31 @@ await check('the code that seals keys is only fetched for someone who has one', 
   assert.equal(await page.inputValue('#cloud-key'), 'a-key-of-nobody', 'and to read it at the next visit');
 });
 
+/* ---------- fields and names ---------- */
+
+await check('no field zooms the page in on an iPhone, and what has no text has a name', async (open) => {
+  const { page } = await open();
+  await page.click('#tab-btn-seed');
+  await page.setInputFiles('#seed-file-input', [{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('a') }, { name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from('b') }]);
+  await page.waitForSelector('.torrent .file');
+  const seen = await page.evaluate(() => {
+    // The rules only an iPhone applies, applied here in the same order.
+    const sheet = [...document.styleSheets].find((s) => s.href?.endsWith('/styles.css'));
+    const copy = document.createElement('style');
+    copy.textContent = [...sheet.cssRules].flatMap((r) => (r.conditionText?.includes('-webkit-touch-callout') ? [...r.cssRules] : [r])).map((r) => r.cssText).join('\n');
+    document.head.append(copy);
+    sheet.disabled = true;
+    const typed = 'select, textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"])';
+    const named = (el) => el?.getAttribute('aria-label') || document.getElementById(el?.getAttribute('aria-labelledby'))?.textContent;
+    return {
+      small: [...document.querySelectorAll(typed)].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => el.id || el.outerHTML.slice(0, 80)),
+      unnamed: [...document.querySelectorAll('dialog, [role="progressbar"]')].filter((el) => !named(el)).map((el) => el.id || el.className),
+      saves: [...document.querySelectorAll('.torrent .file .save-btn')].map((el) => el.title),
+    };
+  });
+  assert.deepEqual(seen, { small: [], unnamed: [], saves: ['a.txt', 'b.txt'] });
+});
+
 /* ---------- a deploy ---------- */
 
 await check('a file changed by a deploy is not taken from the HTTP cache', async (open) => {

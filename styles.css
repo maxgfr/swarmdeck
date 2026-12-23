@@ -725,3 +725,8 @@ kbd {
 .add-target input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .remove-dialog { max-width: 32rem; }
 .remove-dialog .remove-text { margin: 0; color: var(--muted); }
+
+/* An iPhone zooms the page in on a field below 16px, a menu included. Last, to win over the sizes above. */
+@supports (-webkit-touch-callout: none) {
+  .list-tools select, .ed-op, .field .ed-op, #ed-preset { font-size: 16px; }
+}

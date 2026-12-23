@@ -3163,6 +3163,7 @@ function renderFiles(view) {
       selectionChanged(view);
     });
 
+    $('.save-btn', li).title = rel; // which file, for whoever hears a row of "Save"
     $('.save-btn', li).addEventListener('click', () => saveFile(torrent, file, li));
     list.appendChild(li);
     view.fileEls.push(li);

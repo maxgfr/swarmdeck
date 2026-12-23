@@ -291,7 +291,7 @@
           </button>
         </div>
       </header>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar"></div></div>
+      <div class="progress" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar"></div></div>
       <div class="stats">
         <span class="pct">0%</span>
         <span class="speed"></span>
@@ -420,9 +420,9 @@
     </li>
   </template>
 
-  <dialog id="settings-dialog" class="dialog">
+  <dialog id="settings-dialog" class="dialog" aria-labelledby="settings-title">
     <form method="dialog" class="dialog-body">
-      <h2>Settings</h2>
+      <h2 id="settings-title">Settings</h2>
 
       <div class="mode-switch" role="group" aria-label="How much of this to show">
         <button id="mode-simple" class="tab active" type="button" aria-pressed="true">Simple</button>
@@ -776,7 +776,7 @@
             Pick a folder
           </label>
         </div>
-        <div class="progress" id="ed-check-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div class="bar"></div></div>
+        <div class="progress" id="ed-check-progress" role="progressbar" aria-label="Check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div class="bar"></div></div>
         <p class="hint" id="ed-check-state" role="status"></p>
         <div class="check-result" id="ed-check-result" hidden>
           <p class="check-summary" id="ed-check-summary"></p>
