@@ -416,6 +416,13 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.equal(longer.good, longer.pieces);
   assert.doesNotMatch(describeCheck(longer), /ready to seed/, 'nor a file of another size');
   assert.match(describeCheck(whole), /ready to seed/);
+
+  // Hashes for the first pieces only, or for more than there are, or cut short: nothing is checked against them.
+  const listing = (hashes) => readTorrent(u8(bencode({ info: { name: 'pair', 'piece length': pieceLength, pieces: hashes, files: [{ length: one.length, path: ['one.bin'] }, { length: two.length, path: ['sub', 'two.bin'] }] } })));
+  const every = Buffer.concat(pieces);
+  for (const hashes of [every.subarray(0, 20), Buffer.alloc(0), Buffer.concat([every, every.subarray(0, 20)]), every.subarray(0, -1)]) {
+    await assert.rejects(listing(hashes).then((m) => checkTorrent(m, picked([['pair/one.bin', one], ['pair/sub/two.bin', two]]), { hash })), /damaged/, `${hashes.length} bytes of hashes`);
+  }
 }
 
 /* ---------- warnings when making a torrent ---------- */
