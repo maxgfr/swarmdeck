@@ -108,6 +108,17 @@ try {
   assert.deepEqual(good.json.missingFiles, []);
   const fromParent = await cli(['check', made, tmp, '--json']);
   assert.equal(fromParent.json.ok, true, 'checked against the folder its folder is in, it finds it');
+  // A folder with one of its own name in it, given itself.
+  const nested = path.join(tmp, 'nested', 'Same');
+  mkdirSync(path.join(nested, 'Same'), { recursive: true });
+  writeFileSync(path.join(nested, 'intro.flac'), one);
+  writeFileSync(path.join(nested, 'Same', 'song.flac'), two);
+  const same = path.join(tmp, 'same.torrent');
+  assert.equal((await cli(['create', nested, '-o', same])).code, 0);
+  for (const at of [nested, path.dirname(nested)]) {
+    const own = await cli(['check', same, at, '--json']);
+    assert.equal(own.json.ok, true, `a folder holding one of the same name is read whole, given ${at === nested ? 'itself' : 'the folder it is in'}: ${own.json.summary}`);
+  }
   const changed = Buffer.from(two);
   changed[100] ^= 0xff;
   writeFileSync(path.join(album, 'disc2', 'two.flac'), changed);

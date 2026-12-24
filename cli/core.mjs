@@ -468,7 +468,11 @@ export async function check(file, target, { onProgress } = {}) {
   let where = path.resolve(target);
   // The folder it is in, given: the torrent's own folder in it is the one to read, not all of it.
   const inside = path.join(where, safeName(model.fields.name));
-  if (await stat(inside).then(() => true, () => false)) where = inside;
+  if (await stat(inside).then(() => true, () => false)) {
+    // Unless what is given is that folder already, with something of its own name in it.
+    const held = async (dir) => (await Promise.all(model.fields.files.map((f) => stat(path.join(dir, ...f.path.split('/').map((p) => safeName(p)))).then(() => 1, () => 0)))).reduce((n, one) => n + one, 0);
+    if (model.info.has('length') || await held(inside) >= await held(where)) where = inside;
+  }
   const result = await checkTorrent(model, await blobsAt(where), { hash: hashInline, onProgress });
   // Not its `files`: the Blobs it matched, which say nothing once printed.
   const { pieces, good, bad, missing, percent, missingFiles, wrongSizes } = result;
