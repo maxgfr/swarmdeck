@@ -316,6 +316,8 @@ try {
   local.stderr.on('data', (d) => { localLog += d; });
   try {
     const localPort = await waitFor(() => localLog.match(/swarmdeck server on http:\/\/127\.0\.0\.1:(\d+)/)?.[1], { label: 'the local server to listen on 127.0.0.1', timeout: 20000 });
+    // The download directory is the last line of the start, and may come in a later chunk than the port.
+    await waitFor(() => /downloads in .*\n/.test(localLog), { label: 'the local server to say where its downloads go', timeout: 20000 });
     assert.match(localLog, new RegExp(`Swarmdeck runs on this computer: http://127\\.0\\.0\\.1:${localPort}/`), 'it says where to open it');
     assert.match(localLog, new RegExp(`downloads in ${localDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), 'and keeps its files where it was told');
     const localHealth = await (await fetch(`http://127.0.0.1:${localPort}/api/health`)).json();
