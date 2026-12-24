@@ -5136,7 +5136,7 @@ async function promote() {
   handedOver = null;
   // What other copies ask meanwhile waits for the torrents to be back: a pause names one of them.
   restored = dbAll().then(async (records) => {
-    await restoreTorrents((records || []).sort((a, b) => a.addedAt - b.addedAt));
+    await restoreTorrents((records || []).sort((a, b) => a.addedAt - b.addedAt), leadSince);
     for (const message of seeds) if (!follower) await runCall(message).catch(() => {});
   });
   await restored;
@@ -7070,10 +7070,12 @@ const started = (async function start() {
   const ownServer = adoptOwnServer();
   // Served by the torrent client of this computer (npm run local): its transfers are this list's too.
   const localOne = detectLocalServer();
+  let listReadAt = 0;
   // Storage housekeeping first, before anything can be added or seeded.
   storageReady = (async () => {
     opfsOk = await probeOpfs();
     if (!opfsOk) console.warn('OPFS unavailable: pieces are kept in memory for this session');
+    listReadAt = Date.now();
     const records = await dbAll();
     records?.sort((a, b) => a.addedAt - b.addedAt);
     await cleanOrphanStoresIfAlone(records);
@@ -7093,7 +7095,7 @@ const started = (async function start() {
   maybeShowIosInstallHint();
 
   // A copy that follows restores nothing: the leading one runs them, and this one takes over from storage.
-  if (await elected) await restoreTorrents(records).catch(() => {});
+  if (await elected) await restoreTorrents(records, listReadAt).catch(() => {});
   startupRestored();
 
   const params = new URLSearchParams(location.search);
@@ -7124,12 +7126,14 @@ const started = (async function start() {
   }
 })();
 
-/** Run the remembered torrents: as the app starts, or as the lead comes to this copy. */
-async function restoreTorrents(records) {
+/** Run the remembered torrents, read at `readAt`: as the app starts, or as the lead comes to this copy. */
+async function restoreTorrents(records, readAt) {
   // Nothing restores where nothing can run; the notice on the Download tab says why.
   for (const record of IN_BROWSER_BLOCKED ? [] : records) {
     // Another copy took the lead over: it restores them itself.
     if (follower) return;
+    // Everything was deleted since they were read: none of them comes back.
+    if (clearedAt >= readAt) return;
     try {
       const id = sourceToId(record);
       if (!id) { dbDelete(record.infoHash); continue; }

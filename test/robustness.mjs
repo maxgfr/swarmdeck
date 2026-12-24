@@ -209,6 +209,33 @@ await check('the list of Phone Torrent stays until it has been copied', async (o
   assert.deepEqual(await names(page), ['remembered'], 'copied at the next start');
 });
 
+await check('Delete all while the app starts leaves no torrent to come back', async (open) => {
+  const { page } = await open({ prepare: `(${rememberOne})('swarmdeck')` });
+  // The list of torrents is read, and the rest of the start waits: a worker slow to come.
+  await page.addInitScript(() => {
+    if (!navigator.serviceWorker) return;
+    const real = navigator.serviceWorker.register;
+    const wait = new Promise((resolve) => { window.goOn = resolve; });
+    navigator.serviceWorker.register = async function (...args) {
+      await wait;
+      return real.apply(this, args);
+    };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__swarmdeck?.client);
+  await page.waitForTimeout(1000);
+  await page.click('#settings-btn');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#clear-storage-btn');
+  await page.waitForFunction(() => /data deleted/.test(document.querySelector('#toasts').textContent), null, { timeout: 15000 });
+  await page.evaluate(() => { window.goOn(); return window.__swarmdeck.started; });
+  assert.deepEqual(await names(page), []);
+  await page.reload();
+  await page.waitForFunction(() => window.__swarmdeck?.client);
+  await page.evaluate(() => { window.goOn(); return window.__swarmdeck.started; });
+  assert.deepEqual(await names(page), [], 'nor at the next start');
+});
+
 await check('Delete all does not say it is done when the list of torrents is still there', async (open) => {
   const { page } = await open({
     prepare: `(${rememberOne})('swarmdeck')`,
