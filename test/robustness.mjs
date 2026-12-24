@@ -471,6 +471,50 @@ await check('a page the worker does not serve offers no Play button', async (ope
   assert.equal(await page.getByRole('button', { name: 'Play clip.mp4' }).count(), 0);
 });
 
+await check('a range of a played file given up does not end the keep-alive of the others', async (open) => {
+  const { page } = await open({
+    init: () => {
+      // The keep-alive is the only timer of saver.js that comes back every ten seconds.
+      window.beating = new Set();
+      const { setInterval: every, clearInterval: stop } = window;
+      window.setInterval = (fn, ms, ...rest) => {
+        const id = every(fn, ms, ...rest);
+        if (ms === 10000 && String(fn).includes('keepalive')) window.beating.add(id);
+        return id;
+      };
+      window.clearInterval = (id) => { window.beating.delete(id); stop(id); };
+    },
+  });
+  if (!(await page.evaluate(() => window.__swarmdeck.saver.canPlay()))) return; // no worker in this browser build
+  const beats = await page.evaluate(async () => {
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const seen = [];
+    // As sw.js asks for a range, of a file whose bytes have not come yet.
+    window.__swarmdeck.saver.playUrl({ id: 'waiting', name: 'a.mp4', type: 'video/mp4', size: 100, stream: () => new ReadableStream({}) });
+    const ask = async (range, pull = true) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.start();
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'swarmdeck:request', id: 'waiting', range }, ports: [port2] }));
+      if (pull) port1.postMessage('pull');
+      await settled();
+      return port1;
+    };
+    const first = await ask('bytes=0-');
+    const second = await ask('bytes=50-');
+    seen.push(window.beating.size);
+    first.postMessage('cancel');
+    await settled();
+    seen.push(window.beating.size);
+    second.postMessage('cancel');
+    await settled();
+    seen.push(window.beating.size);
+    await ask('bytes=500-', false); // past the end: the worker answers 416, and asks for nothing
+    seen.push(window.beating.size);
+    return seen;
+  });
+  assert.deepEqual(beats, [1, 1, 0, 0]);
+});
+
 /* ---------- settings ---------- */
 
 await check('settings that could not be stored are not said to be saved', async (open) => {

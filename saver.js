@@ -94,7 +94,7 @@ function playJob(item, header) {
     name: item.name,
     size: range ? range.end - range.start + 1 : 0,
     media: { type: item.type, total: item.size, range },
-    stream: () => (range ? item.stream({ start: range.start, end: range.end }) : new Blob([]).stream()),
+    stream: () => item.stream({ start: range.start, end: range.end }),
     resolve() {},
     reject() {},
   };
@@ -129,6 +129,11 @@ function onWorkerMessage(event) {
     port.close();
     return;
   }
+  // A range past the end: the worker answers 416 by itself, and never asks for the stream or its end.
+  if (played && !job.media.range) {
+    port.postMessage({ type: 'head', name: job.name, size: job.size, media: job.media });
+    return;
+  }
   pending.delete(data.id);
   clearTimeout(job.expiry);
 
@@ -147,7 +152,11 @@ function onWorkerMessage(event) {
   port.postMessage({ type: 'head', name: job.name, size: job.size, media: job.media });
   let sent = 0;
 
+  let ended = false;
   const finish = (err) => {
+    // Cancelled while a read waits, the read ends too: one stream, counted once.
+    if (ended) return;
+    ended = true;
     activeStreams = Math.max(0, activeStreams - 1);
     if (activeStreams === 0) stopKeepAlive();
     port.onmessage = null;
