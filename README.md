@@ -5,6 +5,10 @@ save the files to the device; share files of your own, edit, make and check `.to
 when the swarm is one a browser cannot reach, hand the same torrent to a real client: one you run in
 a container, or an account you already pay for.
 
+[![Demo: a torrent link is pasted, the film plays while it is still downloading, then the finished file is saved](docs/demo.webp)](https://swarmdeck.maxgfr.fr/)
+
+<sub>Film in the demo: [Big Buck Bunny](https://peach.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).</sub>
+
 On a phone it is one column you can install like an app. On a computer it is a list of torrents beside
 the one open, with a table view, a search, several selected at once, files and folders dropped
 anywhere on the window, the keyboard, and files saved straight into a folder.
