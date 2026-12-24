@@ -382,6 +382,13 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.deepEqual(matchFiles(model.fields, [new File([two], 'two.bin'), new File([one], 'one.bin')]).map((f) => f?.name), ['one.bin', 'two.bin'], 'by name, in any order');
   const lone = await readTorrent(u8(makeTorrent(one, { name: 'clip.mkv' }).buf));
   assert.equal(matchFiles(lone.fields, [new File([one], 'renamed.mkv')])[0]?.name, 'renamed.mkv', 'one file for a one-file torrent, whatever its name');
+  // The same name in two folders: one missing is the one said missing, not swapped with the one there.
+  const discs = { name: 'Set', files: ['cover.jpg', 'CD1/cover.jpg', 'CD2/cover.jpg'].map((path) => ({ path, length: 1 })) };
+  const found = (paths) => matchFiles(discs, picked(paths.map((path) => [path, 'x']))).map((f) => f?.webkitRelativePath ?? null);
+  assert.deepEqual(found(['Set/cover.jpg', 'Set/CD2/cover.jpg']), ['Set/cover.jpg', null, 'Set/CD2/cover.jpg']);
+  assert.deepEqual(found(['Set/CD2/cover.jpg']), [null, null, 'Set/CD2/cover.jpg']);
+  assert.deepEqual(found(['Renamed/cover.jpg', 'Renamed/CD1/cover.jpg', 'Renamed/CD2/cover.jpg']), ['Renamed/cover.jpg', 'Renamed/CD1/cover.jpg', 'Renamed/CD2/cover.jpg'], 'in a folder of another name too');
+  assert.deepEqual(matchFiles(discs, [new File(['1'], 'cover.jpg'), new File(['2'], 'cover.jpg')]), [null, null, null], 'two picked without their folders say neither');
 
   const whole = await checkTorrent(model, picked([['pair/one.bin', one], ['pair/sub/two.bin', two]]), { hash });
   assert.deepEqual({ ...whole, files: undefined }, { pieces: 4, good: 4, bad: 0, missing: 0, percent: 100, missingFiles: [], wrongSizes: [], files: undefined });
