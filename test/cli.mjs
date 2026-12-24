@@ -152,6 +152,16 @@ try {
   for (const name of ['a.torrent', 'b.torrent']) {
     assert.deepEqual((await readTorrent(readFileSync(path.join(batchDir, name)))).fields.trackers, [], `${name} has no tracker left`);
   }
+  // Two of the same name edited into one folder would be one file: refused, and nothing written over.
+  const sameName = path.join(batchDir, 'a.torrent');
+  const twin = path.join(tmp, 'twin', 'a.torrent');
+  mkdirSync(path.dirname(twin));
+  writeFileSync(twin, readFileSync(renamed.json[0].path));
+  const before = [readFileSync(sameName), readFileSync(twin)];
+  const clash = await cli(['edit', sameName, twin, '--comment', 'x', '-o', path.dirname(twin), '--json']);
+  assert.equal(clash.code, 1, 'two edited files that would be one are refused');
+  assert.match(clash.stderr, /a\.torrent/);
+  assert.deepEqual([readFileSync(sameName), readFileSync(twin)], before, 'and both are as they were');
   const nowhere = await cli(['edit', made, '--comment', 'x']);
   assert.equal(nowhere.code, 2, 'an edit with nowhere to write is refused');
   assert.match(nowhere.stderr, /-o|--in-place/);

@@ -386,13 +386,21 @@ export async function edit(files, changes, { out, inPlace = false } = {}) {
   if (out && list.length > 1 && !(await stat(out).then((s) => s.isDirectory(), () => false))) {
     throw new Error(`${list.length} files edited go into a folder: ${out} is not one`);
   }
-  const done = [];
+  // Every file read, and the place of each edited one known, before the first is written: two of the
+  // same name in one folder would be a single file, and one of them could be there already, unread.
+  const edited = [];
+  const from = new Map();
   for (const file of list) {
     const model = await loadTorrent(file);
     const edits = batchEdits(model, changes);
-    const bytes = applyEdits(model, edits);
-    const newHash = identityChanges(model, edits).length > 0;
     const target = inPlace ? path.resolve(file) : await outputPath(out, path.basename(file));
+    const other = from.get(target);
+    if (other && path.resolve(other) !== path.resolve(file)) throw new Error(`${other} and ${file} would both be written to ${target}: rename one, or edit them into different folders`);
+    from.set(target, file);
+    edited.push({ file, model, target, bytes: applyEdits(model, edits), newHash: identityChanges(model, edits).length > 0 });
+  }
+  const done = [];
+  for (const { file, model, target, bytes, newHash } of edited) {
     await writeFile(target, bytes);
     const after = newHash ? (await readTorrent(bytes)).infoHash : model.infoHash;
     done.push({ file: path.resolve(file), path: target, infoHash: after, previousInfoHash: model.infoHash, newHash });
