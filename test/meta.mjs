@@ -340,6 +340,12 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
     assert.deepEqual(left.fields.files.map((f) => f.path), ['clip.mkv'], `${beside} left out, the other keeps its name`);
     assert.deepEqual((await checkTorrent(left, pack, { hash })).missingFiles, [], 'and the folder it was made of is it');
   }
+  // A folder with one file is the same torrent whether a .DS_Store sits in it or not.
+  const lone = file(body(20000, 45), 'Pack/clip.mkv');
+  const [bare, beside] = await Promise.all([[lone], [lone, file(body(10, 46), 'Pack/.DS_Store')]].map((f) => createTorrent(f, { hash })));
+  assert.equal(bare.infoHash, beside.infoHash, 'a system file does not change the info hash');
+  assert.equal(bare.name, 'Pack');
+  assert.equal((await readTorrent((await createTorrent([file(body(20000, 45), 'clip.mkv')], { hash })).bytes)).fields.name, 'clip.mkv', 'a bare file is still one');
   await assert.rejects(createTorrent([file(body(5, 1), 'x/.DS_Store')], { hash }), /nothing to make a torrent of/);
   assert.equal(excludeTest('*.nfo, Thumbs.db')('Movie.NFO'), true);
   assert.equal(excludeTest('*.nfo, Thumbs.db')('movie.mkv'), false);
