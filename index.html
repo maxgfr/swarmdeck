@@ -15,6 +15,9 @@
   <title>Swarmdeck: a torrent client that runs in your browser</title>
   <meta name="description" content="Open a .torrent or a magnet link, choose the files and save them, or share your own. Works between browsers over WebRTC, or with a server you run." />
   <link rel="canonical" href="https://swarmdeck.maxgfr.fr/" />
+  <link rel="alternate" hreflang="en" href="https://swarmdeck.maxgfr.fr/" />
+  <link rel="alternate" hreflang="fr" href="https://swarmdeck.maxgfr.fr/fr/" />
+  <link rel="alternate" hreflang="x-default" href="https://swarmdeck.maxgfr.fr/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Swarmdeck" />
   <meta property="og:title" content="Swarmdeck: a torrent client that runs in your browser" />
@@ -309,6 +312,11 @@
       <section id="torrents" class="torrents" aria-label="Torrents"></section>
     </section>
   </main>
+
+  <!-- Whole addresses: the Docker image serves this page without the French one. -->
+  <footer class="page-foot">
+    <a href="https://swarmdeck.maxgfr.fr/fr/" hreflang="fr" lang="fr">Français</a> · Related: <a href="https://siphon.maxgfr.fr/">Siphon</a> downloads videos, <a href="https://veil.maxgfr.fr/">veil</a> shares files in a private room.
+  </footer>
 
   <template id="torrent-template">
     <article class="card torrent">

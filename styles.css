@@ -191,6 +191,8 @@ body {
 /* The ring the keyboard draws, on everything it reaches; a click draws none. */
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+.page-foot { max-width: 760px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 0.85rem; text-align: center; }
+.page-foot a { color: inherit; }
 .hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
 .hint code { font-family: ui-monospace, monospace; }
 

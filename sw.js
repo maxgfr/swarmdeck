@@ -148,9 +148,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(serve(id, event.request.headers.get('range') || ''));
     return;
   }
-  // The page that copies the data of the old address is a page of its own, and the others are for search
-  // engines and link previews: never answered with the app's.
-  if (['move.html', 'robots.txt', 'sitemap.xml', 'og.png'].some((file) => url.pathname === scope + file)) return;
+  // The page that copies the data of the old address and the French page are pages of their own, and the
+  // others are for search engines and link previews: never answered with the app's.
+  if (['move.html', 'robots.txt', 'sitemap.xml', 'og.png', 'fr/', 'fr/index.html'].some((file) => url.pathname === scope + file)) return;
   // Only the app shell is cached; everything else (tracker lists, remote files) goes straight to the network.
   if (event.request.method === 'GET' && (isShellRequest(url) || event.request.mode === 'navigate')) {
     event.respondWith(networkFirst(event.request));

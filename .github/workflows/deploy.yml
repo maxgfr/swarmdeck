@@ -54,7 +54,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir -p _site
-          cp -r index.html app.js saver.js sw.js styles.css icon.svg manifest.webmanifest move.html robots.txt sitemap.xml og.png .nojekyll vendor icons lib _site/
+          cp -r index.html app.js saver.js sw.js styles.css icon.svg manifest.webmanifest move.html robots.txt sitemap.xml og.png .nojekyll vendor icons lib fr _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
