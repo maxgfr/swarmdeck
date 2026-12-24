@@ -332,6 +332,14 @@ const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
   assert.deepEqual(fb.fields.trackers, [['https://tracker.passthepopcorn.me/k/announce'], ['udp://b.example:80']]);
   assert.deepEqual(fb.fields.webSeeds, ['https://w.example/']);
   assert.equal(fb.fields.pieceLength, 64 * 1024, 'PTP\'s own table for 50 KB');
+  // One file left of a folder: it keeps its name in the folder, not the folder's name as its own.
+  for (const [beside, exclude] of [['Pack/notes.nfo', '*.nfo'], ['Pack/.DS_Store', '']]) {
+    const pack = [file(body(20000, 45), 'Pack/clip.mkv'), file(body(10, 46), beside)];
+    const left = await readTorrent((await createTorrent(pack, { exclude, hash })).bytes);
+    assert.equal(left.fields.name, 'Pack');
+    assert.deepEqual(left.fields.files.map((f) => f.path), ['clip.mkv'], `${beside} left out, the other keeps its name`);
+    assert.deepEqual((await checkTorrent(left, pack, { hash })).missingFiles, [], 'and the folder it was made of is it');
+  }
   await assert.rejects(createTorrent([file(body(5, 1), 'x/.DS_Store')], { hash }), /nothing to make a torrent of/);
   assert.equal(excludeTest('*.nfo, Thumbs.db')('Movie.NFO'), true);
   assert.equal(excludeTest('*.nfo, Thumbs.db')('movie.mkv'), false);
