@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -211,6 +211,7 @@ try {
     detail: { files: [{ id: 0, name: 'one.flac', path: 'Album/one.flac', size: one.length, downloaded: one.length, progress: 1, done: true, selected: true, link: `/api/transfers/${id}/files/0` }] },
   };
   let fileRequests = 0;
+  let cutShort = false;
   const fake = http.createServer((req, res) => {
     const reply = (body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     const { pathname } = new URL(req.url, 'http://x');
@@ -219,6 +220,10 @@ try {
     if (pathname === '/api/transfers') return reply({ transfers: [transfer] });
     if (pathname === `/api/transfers/${id}`) return reply({ transfer });
     fileRequests += 1;
+    if (cutShort) {
+      res.writeHead(200, { 'Content-Length': one.length }).write(one.subarray(0, 1000));
+      return setTimeout(() => res.destroy(), 100);
+    }
     return res.writeHead(200).end(one);
   });
   await new Promise((resolve) => fake.listen(0, '127.0.0.1', resolve));
@@ -233,6 +238,17 @@ try {
     const elsewhere = await cli(['download', 'Album', ...fakeAt, '-o', path.join(tmp, 'copy'), '--json']);
     assert.equal(elsewhere.json.files[0].copied, true, 'into another folder, it copies');
     assert.equal(readFileSync(path.join(tmp, 'copy', 'Album', 'one.flac')).equals(one), true);
+    // A file of the user's own next to it, named as a file half-copied would be, is left alone.
+    const kept = path.join(tmp, 'copy', 'Album', 'one.flac.part');
+    writeFileSync(kept, 'mine');
+    const again = await cli(['download', 'Album', ...fakeAt, '-o', path.join(tmp, 'copy'), '--json']);
+    assert.equal(again.code, 0, again.stderr);
+    assert.deepEqual(readdirSync(path.dirname(kept)).sort(), ['one.flac', 'one.flac.part'], 'a copy leaves nothing behind, and takes no name that is taken');
+    assert.equal(readFileSync(kept, 'utf8'), 'mine');
+    cutShort = true;
+    const cut = await cli(['download', 'Album', ...fakeAt, '-o', path.join(tmp, 'copy'), '--json']);
+    assert.equal(cut.code, 1, 'a copy cut short fails');
+    assert.deepEqual(readdirSync(path.dirname(kept)).sort(), ['one.flac', 'one.flac.part'], 'and leaves no half of a file');
   } finally {
     await new Promise((resolve) => fake.close(resolve));
   }

@@ -7,8 +7,9 @@
  * Nothing here prints or exits: an operation answers a plain object, or throws an Error whose message
  * is a sentence a person, or an AI, can act on.
  */
+import { randomUUID } from 'node:crypto';
 import { createWriteStream, openAsBlob } from 'node:fs';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -254,9 +255,15 @@ export function connect({ server, token } = {}) {
         }
         await mkdir(path.dirname(target), { recursive: true });
         const res = await request('GET', `/api/transfers/${transfer.id}/files/${f.id}`, { raw: true, timeout: 0 });
-        const partial = `${target}.part`;
-        await pipeline(Readable.fromWeb(res.body), createWriteStream(partial));
-        await rename(partial, target);
+        // Under a name of its own until it is whole: "<name>.part" could be a file of the torrent, or of the user.
+        const partial = path.join(path.dirname(target), `.swarmdeck-${randomUUID()}.part`);
+        try {
+          await pipeline(Readable.fromWeb(res.body), createWriteStream(partial, { flags: 'wx' }));
+          await rename(partial, target);
+        } catch (err) {
+          await rm(partial, { force: true });
+          throw err;
+        }
         written.push({ index: f.id, path: target, size: f.size, copied: true });
       }
       return { infoHash: transfer.id, name: transfer.name, files: written };
