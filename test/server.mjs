@@ -1089,6 +1089,8 @@ try {
       assert.ok(!r.isError, `${name}: ${r.content?.[0]?.text}`);
       return JSON.parse(r.content[0].text);
     };
+    // The files the command line kept are the user's now: one left out below would be spared, on a slow machine.
+    rmSync(path.join(downloads, 'Cli'), { recursive: true });
     const mcpAdded = await call('add_transfer', { source: cliTorrent.json.path, paused: true });
     assert.equal(mcpAdded.created, true);
     assert.equal(mcpAdded.transfer.paused, true, 'add_transfer adds it paused');
