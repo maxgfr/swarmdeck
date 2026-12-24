@@ -515,6 +515,29 @@ await check('a range of a played file given up does not end the keep-alive of th
   assert.deepEqual(beats, [1, 1, 0, 0]);
 });
 
+await check('public trackers are not offered to a batch with a private torrent in it', async (open) => {
+  const { page } = await open();
+  const batch = (files) => page.evaluate((list) => window.__swarmdeck.editor.openBatch(list.map((bytes) => ({ name: 'x.torrent', bytes: new Uint8Array(bytes) }))), files.map((f) => [...f.buf]));
+  const set = (field, value) => page.selectOption(`.ed-op[data-field="${field}"]`, value);
+  const offered = async () => {
+    await page.evaluate(() => window.__swarmdeck.editor.update());
+    return page.isEnabled('#ed-add-public');
+  };
+  const [one, two] = ['one', 'two'].map((name) => makeTorrent(Buffer.alloc(40000, 1), { name }));
+  const closed = makeTorrent(Buffer.alloc(40000, 2), { name: 'closed', private: true });
+  await batch([one, closed]);
+  await set('trackers', 'add');
+  assert.equal(await offered(), false, 'one of them stays private');
+  await page.evaluate(() => { document.querySelector('.ed-op[data-field="private"]').closest('details').open = true; });
+  await set('private', 'clear');
+  assert.equal(await offered(), true, 'none is private any more');
+  await set('private', 'keep');
+  assert.equal(await offered(), false);
+  await batch([one, two]);
+  await set('trackers', 'add');
+  assert.equal(await offered(), true, 'none is private');
+});
+
 /* ---------- settings ---------- */
 
 await check('settings that could not be stored are not said to be saved', async (open) => {
