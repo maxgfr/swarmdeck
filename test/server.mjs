@@ -23,6 +23,7 @@ import WebTorrent from 'webtorrent';
 import { Server as TrackerServer } from 'bittorrent-tracker';
 import proxyWorker from '../proxy/cloudflare-worker.js';
 import { infoHashOf } from '../lib/bencode.js';
+import { bencode, makeTorrent } from './torrents.mjs';
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -628,6 +629,9 @@ try {
   const state = JSON.parse(readFileSync(path.join(downloads, 'transfers.json'), 'utf8'));
   assert.deepEqual(state.map((row) => row.id), [seeded.infoHash], 'the list of transfers is intact, and still lists the real one');
   rmSync(clashDir, { recursive: true, force: true });
+  // Nor one called so but for a character no file name may have, which its store leaves out on the disk.
+  const disguised = makeTorrent(randomBytes(4096), { name: 'transfers?.json' });
+  assert.equal((await api('/api/transfers', { method: 'POST', headers: { 'Content-Type': 'application/x-bittorrent' }, body: disguised.buf })).status, 400, 'transfers?.json, written as transfers.json, is refused too');
   log('a torrent that would overwrite the list of transfers is refused');
 
   // A season pack whose first episode is complete and whose second is not: the first is

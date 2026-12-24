@@ -231,7 +231,8 @@ function isStateName(name) {
  * the next start. Such a torrent is refused rather than allowed to do that.
  */
 function claimsStateFile(torrent) {
-  return torrent.files.some((f) => isStateName(String(f.path).split(/[\\/]/)[0]));
+  // By the name it gets on the disk, too: "transfers?.json" is written as transfers.json.
+  return torrent.files.some((f) => isStateName(String(f.path).split(/[\\/]/)[0]) || isStateName(path.relative(DOWNLOAD_DIR, onDisk(f))));
 }
 
 async function refuse(torrent, id, why) {
