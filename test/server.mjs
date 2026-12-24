@@ -706,6 +706,24 @@ try {
   assert.deepEqual(inPlace(), { photos: true, release: true }, 'nor does a single-file .torrent called "Photos"');
   rmSync(path.join(downloads, 'Photos'), { recursive: true, force: true });
 
+  // A file of the user's own where a file left out of the transfer would have gone: never fetched, it
+  // was never written over, and stays. One the transfer started, then left out, goes.
+  mkdirSync(path.join(downloads, 'Mixed'), { recursive: true });
+  writeFileSync(path.join(downloads, 'Mixed', 'notes.txt'), 'the user\'s own');
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  const mixed = {
+    name: 'Mixed', 'piece length': 16384, pieces: randomBytes(20),
+    files: [['clip.bin', 2048], ['notes.txt', 1024], ['started.bin', 1024]].map(([name, length]) => ({ length, path: [name] })),
+  };
+  const mixedHash = createHash('sha1').update(bencode(mixed)).digest('hex');
+  assert.equal((await api('/api/transfers', { method: 'POST', headers: { 'Content-Type': 'application/x-bittorrent' }, body: bencode({ info: mixed }) })).status, 201);
+  assert.equal((await api(`/api/transfers/${mixedHash}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deselected: [1, 2] }) })).status, 200);
+  writeFileSync(path.join(downloads, 'Mixed', 'started.bin'), 'written by the transfer');
+  assert.equal((await api(`/api/transfers/${mixedHash}`, { method: 'DELETE' })).status, 200);
+  assert.deepEqual(readdirSync(path.join(downloads, 'Mixed')), ['notes.txt'], 'only what the transfer wrote goes');
+  assert.equal(readFileSync(path.join(downloads, 'Mixed', 'notes.txt'), 'utf8'), 'the user\'s own');
+  rmSync(path.join(downloads, 'Mixed'), { recursive: true, force: true });
+
   // Two transfers of one file — the same bytes cut into pieces of another size are another torrent —
   // both have it, and both seed it. Deleting one leaves it to the other; deleting that one takes it.
   const sharedFile = path.join(tmp, 'shared', 'shared.bin');

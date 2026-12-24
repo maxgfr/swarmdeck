@@ -480,6 +480,9 @@ function onDisk(file) {
  * With no metadata a transfer wrote nothing, but for one an older server kept as a magnet, with the
  * name it saw in the metadata: a file of that name is that transfer's; a folder of it could hold
  * anything, and forgetFiles removes no folder that is not empty.
+ *
+ * `leftOut` are the files it was told not to fetch: one that was on the disk before the transfer was
+ * added (`since`) is the user's, and never was the transfer's.
  */
 function writtenBy(torrent, record) {
   const files = torrent.files.map(onDisk);
@@ -488,7 +491,14 @@ function writtenBy(torrent, record) {
   for (const file of files) {
     for (let dir = path.dirname(file); dir.startsWith(DOWNLOAD_DIR + path.sep); dir = path.dirname(dir)) folders.add(dir);
   }
-  return { files, folders: [...folders].sort((a, b) => b.length - a.length) };
+  const leftOut = new Set(((record && record.deselected) || []).map((i) => files[i]));
+  return { files, folders: [...folders].sort((a, b) => b.length - a.length), leftOut, since: (record && record.addedAt) || 0 };
+}
+
+/** Whether a file was made before `since`, two seconds aside: a file system may date no closer. */
+async function olderThan(file, since) {
+  const info = await fsp.stat(file).catch(() => null);
+  return Boolean(info) && info.birthtimeMs < since - 2000;
 }
 
 /**
@@ -496,10 +506,11 @@ function writtenBy(torrent, record) {
  * still has, then the folders they were in, once empty. A torrent's own store deletes its files
  * but leaves their folders, and a transfer that failed is torn down without its store's delete.
  */
-async function forgetFiles({ files, folders }) {
+async function forgetFiles({ files, folders, leftOut, since }) {
   const others = new Set(transfers().flatMap((t) => t.files.map(onDisk)));
   for (const file of files) {
     if (!file.startsWith(DOWNLOAD_DIR + path.sep) || others.has(file) || (path.dirname(file) === DOWNLOAD_DIR && isStateName(path.basename(file)))) continue;
+    if (leftOut.has(file) && await olderThan(file, since)) continue;
     // Not recursive: where a folder stands in a file's place, it is not this transfer's.
     await fsp.rm(file, { force: true }).catch(() => {});
   }
