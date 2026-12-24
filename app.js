@@ -2129,6 +2129,10 @@ function playWith(play, holder, name, source, instead) {
     media.src = source();
     holder.appendChild(media);
     play.hidden = true;
+    // Asked for by a click, so allowed; it starts once there is enough of the file. A browser that
+    // refuses leaves the player on screen, with its own button, and a file it cannot play is an
+    // error, above.
+    media.play().catch(() => {});
   });
 }
 

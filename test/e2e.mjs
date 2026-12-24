@@ -4590,6 +4590,19 @@ try {
   assert.equal(await secondEpisode.locator('.cloud-player').isVisible(), true, 'the player stays');
   log('a connection lost mid-play says so, keeps the player, and Play goes on from where it stopped');
 
+  // Play plays: the player used to open stopped at 0:00, and Play had to be pressed again inside it.
+  const samples = 8000 * 5;
+  const wav = Buffer.alloc(44 + samples, 128);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(samples, 40);
+  await ownCtx.route((url) => url.pathname.endsWith('/files/2'), (route) => route.fulfill({ contentType: 'audio/wav', body: wav }));
+  const thirdEpisode = seasonRow.locator('.cloud-file', { has: own.locator('.cloud-file-name', { hasText: 'Show.S01E03.mkv' }) });
+  await thirdEpisode.locator('.cloud-play').click();
+  await waitFor(() => thirdEpisode.locator('.cloud-player video').evaluate((v) => !v.paused && v.currentTime > 0), { label: 'one press on Play to start the file', timeout: 10000 });
+  await thirdEpisode.locator('.cloud-player video').evaluate((v) => v.pause());
+  log('one press on Play starts the file');
+
   // The library is on every tab, above the list of torrents. With a few transfers in it, a torrent added
   // on the Download tab landed screens below, and nothing on screen said it had come: it is brought into view.
   for (const digit of '12345') ownTransfers.push({ id: digit.repeat(40), name: `Older ${digit}`, size: 1000, progress: 1, state: 'seeding', ready: true, files: [] });
